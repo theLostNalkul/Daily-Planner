@@ -57,6 +57,18 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun setCustomAccentHex(hex: String?) {
+        viewModelScope.launch {
+            repository.updatePreferences { it.copy(customAccentHex = hex) }
+        }
+    }
+
+    fun setAutoApplyStreakFreeze(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.updatePreferences { it.copy(autoApplyStreakFreeze = enabled) }
+        }
+    }
+
     private suspend fun reschedule() {
         scheduler.rescheduleAll(
             preferences = repository.preferences.first(),

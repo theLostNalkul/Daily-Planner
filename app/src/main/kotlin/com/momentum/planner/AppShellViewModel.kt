@@ -109,6 +109,7 @@ class AppShellViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             repository.recordCurrentWeekAcademicSnapshot()
+            repository.evaluateStreakFreezeAutomation()
         }
     }
 
@@ -116,6 +117,18 @@ class AppShellViewModel @Inject constructor(
         viewModelScope.launch {
             val next = if (currentlyDark) ThemeMode.LIGHT else ThemeMode.DARK
             repository.updatePreferences { it.copy(themeMode = next) }
+        }
+    }
+
+    fun completeWalkthrough() {
+        viewModelScope.launch {
+            repository.updatePreferences { it.copy(hasCompletedWalkthrough = true) }
+        }
+    }
+
+    fun replayWalkthrough() {
+        viewModelScope.launch {
+            repository.updatePreferences { it.copy(hasCompletedWalkthrough = false) }
         }
     }
 

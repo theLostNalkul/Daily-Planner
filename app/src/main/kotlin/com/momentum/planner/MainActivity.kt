@@ -4,6 +4,9 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -130,13 +134,18 @@ class MainActivity : ComponentActivity() {
             val shellViewModel: AppShellViewModel = hiltViewModel()
             val shellState by shellViewModel.uiState.collectAsStateWithLifecycle()
             val systemDark = isSystemInDarkTheme()
+            val isDarkNight = shellState.preferences.themeMode == ThemeMode.DARK_NIGHT
             val useDark = when (shellState.preferences.themeMode) {
                 ThemeMode.SYSTEM -> systemDark
                 ThemeMode.LIGHT -> false
-                ThemeMode.DARK -> true
+                ThemeMode.DARK, ThemeMode.DARK_NIGHT -> true
             }
 
-            MomentumTheme(darkTheme = useDark) {
+            MomentumTheme(
+                darkTheme = useDark,
+                isDarkNight = isDarkNight,
+                customAccentHex = shellState.preferences.customAccentHex,
+            ) {
                 MomentumAppRoot(
                     state = shellState,
                     isDark = useDark,
@@ -146,6 +155,8 @@ class MainActivity : ComponentActivity() {
                     onSaveQuickTask = shellViewModel::saveQuickTask,
                     onSaveQuickSubject = shellViewModel::saveQuickSubject,
                     onSaveQuickEvent = shellViewModel::saveQuickEvent,
+                    onCompleteWalkthrough = shellViewModel::completeWalkthrough,
+                    onReplayWalkthrough = shellViewModel::replayWalkthrough,
                 )
             }
         }
@@ -162,6 +173,8 @@ private fun MomentumAppRoot(
     onSaveQuickTask: (com.momentum.core.model.TaskItem) -> Unit,
     onSaveQuickSubject: (com.momentum.core.model.SubjectItem) -> Unit,
     onSaveQuickEvent: (com.momentum.core.model.CalendarEventItem) -> Unit,
+    onCompleteWalkthrough: () -> Unit,
+    onReplayWalkthrough: () -> Unit,
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -275,7 +288,9 @@ private fun MomentumAppRoot(
                     composable<MomentumRoute.Health> { HealthHabitsScreen() }
                     composable<MomentumRoute.Calendar> { CalendarScreen() }
                     composable<MomentumRoute.Reports> { WeeklyReportsScreen() }
-                    composable<MomentumRoute.Settings> { SettingsScreen() }
+                    composable<MomentumRoute.Settings> {
+                        SettingsScreen(onReplayWalkthrough = onReplayWalkthrough)
+                    }
                 }
             }
         }
@@ -326,6 +341,13 @@ private fun MomentumAppRoot(
     if (showQuickEvent) {
         EventEditorSheet(onDismiss = { showQuickEvent = false }, onSave = onSaveQuickEvent)
     }
+
+    if (!state.preferences.hasCompletedWalkthrough) {
+        WalkthroughOverlay(
+            onNavigateTo = { navigateTo(it) },
+            onFinish = onCompleteWalkthrough,
+        )
+    }
 }
 
 @Composable
@@ -353,7 +375,10 @@ private fun MomentumTopBar(
                 .padding(start = 20.dp, end = 8.dp, top = 10.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 MicroLabel(text = dateLabel)
                 Text(
                     text = title,
@@ -407,6 +432,8 @@ private fun MomentumBottomBar(
     activeRouteKey: String,
     onSelect: (NavTab) -> Unit,
 ) {
+    val activeIndex = tabs.indexOfFirst { it.routeKey == activeRouteKey }.coerceAtLeast(0)
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -414,46 +441,81 @@ private fun MomentumBottomBar(
             .navigationBarsPadding(),
     ) {
         HairlineDivider()
-        Row(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(62.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .height(64.dp),
         ) {
-            tabs.forEach { tab ->
-                val selected = activeRouteKey == tab.routeKey
-                val color = if (selected) DaybookTheme.colors.accentSignal else DaybookTheme.colors.inkMuted
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clickable { onSelect(tab) },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Icon(
-                        imageVector = tab.icon,
-                        contentDescription = tab.label,
-                        tint = color,
-                        modifier = Modifier.size(21.dp),
-                    )
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                        text = tab.label,
-                        style = DaybookTheme.typography.navLabel,
-                        color = if (selected) DaybookTheme.colors.inkPrimary else DaybookTheme.colors.inkMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Box(
+            val tabWidth = maxWidth / tabs.size.coerceAtLeast(1)
+            val restIndicatorWidth = 22.dp
+            val targetStart = tabWidth * activeIndex + (tabWidth - restIndicatorWidth) / 2
+            val targetEnd = targetStart + restIndicatorWidth
+
+            // Asymmetric spring stiffness causes the bar to stretch/deform mid-transit and settle cleanly
+            val animatedStart by animateDpAsState(
+                targetValue = targetStart,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioLowBouncy,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+                label = "tabIndicatorStart",
+            )
+            val animatedEnd by animateDpAsState(
+                targetValue = targetEnd,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMedium,
+                ),
+                label = "tabIndicatorEnd",
+            )
+            val leftEdge = minOf(animatedStart, animatedEnd)
+            val barWidth = (maxOf(animatedStart, animatedEnd) - leftEdge).coerceAtLeast(16.dp)
+
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                tabs.forEach { tab ->
+                    val selected = activeRouteKey == tab.routeKey
+                    val color = if (selected) DaybookTheme.colors.accentSignal else DaybookTheme.colors.inkMuted
+                    Column(
                         modifier = Modifier
-                            .width(16.dp)
-                            .height(2.dp)
-                            .background(if (selected) DaybookTheme.colors.accentSignal else DaybookTheme.colors.bgSurface1),
-                    )
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clickable { onSelect(tab) },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(
+                            imageVector = tab.icon,
+                            contentDescription = tab.label,
+                            tint = color,
+                            modifier = Modifier.size(21.dp),
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = tab.label,
+                            style = DaybookTheme.typography.navLabel,
+                            color = if (selected) DaybookTheme.colors.inkPrimary else DaybookTheme.colors.inkMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                    }
                 }
             }
+
+            // Sliding & deforming active tab underline bar
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(bottom = 8.dp)
+                    .offset(x = leftEdge)
+                    .width(barWidth)
+                    .height(2.5.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(DaybookTheme.colors.accentSignal),
+            )
         }
     }
 }

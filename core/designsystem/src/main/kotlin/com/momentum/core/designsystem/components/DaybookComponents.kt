@@ -108,10 +108,9 @@ fun EditorialSectionHeader(
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (microLabel != null) {
                 MicroLabel(text = microLabel)
-                Spacer(modifier = Modifier.height(2.dp))
             }
             Text(
                 text = title,

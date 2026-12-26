@@ -61,11 +61,50 @@ fun HealthHabitsScreen(
     val log = state.selectedLog
     val isWaterDone = state.selectedDayWaterMl >= state.preferences.waterTargetMl || log.waterCompletedManual
     var customWater by remember { mutableStateOf("") }
+    var showFreezeConfirm by remember { mutableStateOf(false) }
     var studyInput by remember(state.selectedDate, log.studyMinutes) {
         mutableStateOf(if (log.studyMinutes > 0) log.studyMinutes.toString() else "")
     }
     var workoutInput by remember(state.selectedDate, log.workoutMinutes) {
         mutableStateOf(if (log.workoutMinutes > 0) log.workoutMinutes.toString() else "")
+    }
+
+    if (showFreezeConfirm) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showFreezeConfirm = false },
+            containerColor = DaybookTheme.colors.bgSurface1,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(6.dp),
+            title = {
+                Text(
+                    text = "Use streak freeze?",
+                    style = DaybookTheme.typography.sectionTitle,
+                    color = DaybookTheme.colors.inkPrimary,
+                )
+            },
+            text = {
+                Text(
+                    text = "This will consume 1 freeze (${state.streaks.availableFreezes} available) to protect your Wake, Exercise, and Brushing streaks for ${state.selectedDate}.",
+                    style = DaybookTheme.typography.bodySmall,
+                    color = DaybookTheme.colors.inkSecondary,
+                )
+            },
+            dismissButton = {
+                DaybookSecondaryButton(
+                    text = "Cancel",
+                    onClick = { showFreezeConfirm = false },
+                )
+            },
+            confirmButton = {
+                DaybookPrimaryButton(
+                    text = "Use freeze",
+                    accentColor = DaybookTheme.colors.accentSlate,
+                    onClick = {
+                        showFreezeConfirm = false
+                        viewModel.useFreezeForSelectedDate()
+                    },
+                )
+            },
+        )
     }
 
     LazyColumn(
@@ -110,7 +149,7 @@ fun HealthHabitsScreen(
                     DaybookSecondaryButton(
                         text = "Use freeze (${state.streaks.availableFreezes})",
                         enabled = state.streaks.availableFreezes > 0 && !log.freezeUsed,
-                        onClick = viewModel::useFreezeForSelectedDate,
+                        onClick = { showFreezeConfirm = true },
                         borderColor = DaybookTheme.colors.accentSlate,
                         contentColor = DaybookTheme.colors.accentSlate,
                     )
@@ -260,7 +299,7 @@ fun HealthHabitsScreen(
         item {
             HairlineCard {
                 MicroLabel("14-day history")
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = "Hydration trend",
                     style = DaybookTheme.typography.sectionTitle,
@@ -289,7 +328,7 @@ fun HealthHabitsScreen(
         item {
             HairlineCard {
                 MicroLabel("35-day consistency")
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = "Wake · exercise · brushing",
                     style = DaybookTheme.typography.sectionTitle,
@@ -325,7 +364,7 @@ fun HealthHabitsScreen(
         item {
             HairlineCard {
                 MicroLabel("Study & workout")
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = "Activity logger",
                     style = DaybookTheme.typography.sectionTitle,

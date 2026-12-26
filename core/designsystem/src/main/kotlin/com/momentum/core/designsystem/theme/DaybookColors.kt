@@ -60,4 +60,29 @@ val GraphiteDarkColors = DaybookColors(
     inkOnAccent = Color(0xFF161614),
 )
 
+val DarkNightColors = DaybookColors(
+    isDark = true,
+    bgCanvas = Color(0xFF040404),      // Obsidian OLED Black
+    bgSurface1 = Color(0xFF0D0D0D),    // Deep Night Surface
+    bgSurface2 = Color(0xFF161616),    // Elevated Charcoal
+    borderHairline = Color(0xFF232322),
+    inkPrimary = Color(0xFFF2EFE9),
+    inkSecondary = Color(0xFFA09C92),
+    inkMuted = Color(0xFF8B877E),
+    accentSignal = Color(0xFFE85D38),  // Editable secondary color
+    accentSage = Color(0xFF5DA57D),
+    accentSlate = Color(0xFF6EA3C9),
+    accentOchre = Color(0xFFD4A34A),
+    inkOnAccent = Color(0xFF111110),
+)
+
+fun parseHexColor(hex: String?): Color? {
+    if (hex.isNullOrBlank()) return null
+    val cleaned = hex.trim().removePrefix("#")
+    if (cleaned.length != 6) return null
+    return runCatching {
+        Color(android.graphics.Color.parseColor("#$cleaned"))
+    }.getOrNull()
+}
+
 val LocalDaybookColors = staticCompositionLocalOf { DaybookLightColors }

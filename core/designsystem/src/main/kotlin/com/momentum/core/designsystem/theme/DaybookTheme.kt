@@ -39,11 +39,23 @@ object DaybookTheme {
 @Composable
 fun MomentumTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    isDarkNight: Boolean = false,
+    customAccentHex: String? = null,
     content: @Composable () -> Unit,
 ) {
-    val colors = if (darkTheme) GraphiteDarkColors else DaybookLightColors
+    val baseColors = when {
+        isDarkNight -> DarkNightColors
+        darkTheme -> GraphiteDarkColors
+        else -> DaybookLightColors
+    }
+    val customAccent = parseHexColor(customAccentHex)
+    val colors = if (customAccent != null) {
+        baseColors.copy(accentSignal = customAccent)
+    } else {
+        baseColors
+    }
 
-    val colorScheme = if (darkTheme) {
+    val colorScheme = if (colors.isDark) {
         darkColorScheme(
             primary = colors.accentSignal,
             onPrimary = colors.inkOnAccent,

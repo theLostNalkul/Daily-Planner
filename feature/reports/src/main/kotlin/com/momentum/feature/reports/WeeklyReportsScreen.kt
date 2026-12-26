@@ -153,7 +153,7 @@ fun WeeklyReportsScreen(
         item {
             HairlineCard {
                 MicroLabel("8-week history")
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = "Productivity trend",
                     style = DaybookTheme.typography.sectionTitle,
@@ -180,7 +180,7 @@ fun WeeklyReportsScreen(
         item {
             HairlineCard {
                 MicroLabel("Current vs previous")
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = "Category breakdown",
                     style = DaybookTheme.typography.sectionTitle,
@@ -203,7 +203,7 @@ fun WeeklyReportsScreen(
         item {
             HairlineCard(contentPadding = PaddingValues(16.dp)) {
                 MicroLabel("Completion breakdown")
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = "Task counts",
                     style = DaybookTheme.typography.sectionTitle,
@@ -224,7 +224,7 @@ fun WeeklyReportsScreen(
             val prev = report.previousSnapshot
             HairlineCard {
                 MicroLabel("Current stored state")
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = "Academics",
                     style = DaybookTheme.typography.sectionTitle,
@@ -263,7 +263,7 @@ fun WeeklyReportsScreen(
         item {
             HairlineCard {
                 MicroLabel("What the stored data says")
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = "Factual observations",
                     style = DaybookTheme.typography.sectionTitle,

@@ -26,6 +26,10 @@ class PreferencesRepository @Inject constructor(
         val BEDTIME_TARGET = stringPreferencesKey("bedtime_target")
         val WATER_TARGET_ML = intPreferencesKey("water_target_ml")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val CUSTOM_ACCENT_HEX = stringPreferencesKey("custom_accent_hex")
+        val AUTO_APPLY_FREEZE = booleanPreferencesKey("auto_apply_streak_freeze")
+        val HAS_WALKTHROUGH = booleanPreferencesKey("has_completed_walkthrough")
+        val CUSTOM_ICON_URI = stringPreferencesKey("custom_icon_preview_uri")
         val REMINDERS_ENABLED = booleanPreferencesKey("reminders_enabled")
         val CH_WAKE = booleanPreferencesKey("ch_wake")
         val CH_BEDTIME = booleanPreferencesKey("ch_bedtime")
@@ -43,6 +47,10 @@ class PreferencesRepository @Inject constructor(
             waterTargetMl = (p[Keys.WATER_TARGET_ML] ?: 3000).coerceAtLeast(250),
             themeMode = p[Keys.THEME_MODE]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
                 ?: ThemeMode.SYSTEM,
+            customAccentHex = p[Keys.CUSTOM_ACCENT_HEX],
+            autoApplyStreakFreeze = p[Keys.AUTO_APPLY_FREEZE] ?: true,
+            hasCompletedWalkthrough = p[Keys.HAS_WALKTHROUGH] ?: false,
+            customIconPreviewUri = p[Keys.CUSTOM_ICON_URI],
             remindersEnabled = p[Keys.REMINDERS_ENABLED] ?: false,
             channelWakeEnabled = p[Keys.CH_WAKE] ?: true,
             channelBedtimeEnabled = p[Keys.CH_BEDTIME] ?: true,
@@ -64,6 +72,10 @@ class PreferencesRepository @Inject constructor(
                 waterTargetMl = (p[Keys.WATER_TARGET_ML] ?: 3000).coerceAtLeast(250),
                 themeMode = p[Keys.THEME_MODE]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
                     ?: ThemeMode.SYSTEM,
+                customAccentHex = p[Keys.CUSTOM_ACCENT_HEX],
+                autoApplyStreakFreeze = p[Keys.AUTO_APPLY_FREEZE] ?: true,
+                hasCompletedWalkthrough = p[Keys.HAS_WALKTHROUGH] ?: false,
+                customIconPreviewUri = p[Keys.CUSTOM_ICON_URI],
                 remindersEnabled = p[Keys.REMINDERS_ENABLED] ?: false,
                 channelWakeEnabled = p[Keys.CH_WAKE] ?: true,
                 channelBedtimeEnabled = p[Keys.CH_BEDTIME] ?: true,
@@ -78,6 +90,18 @@ class PreferencesRepository @Inject constructor(
             p[Keys.BEDTIME_TARGET] = next.bedtimeTarget
             p[Keys.WATER_TARGET_ML] = next.waterTargetMl.coerceAtLeast(250)
             p[Keys.THEME_MODE] = next.themeMode.name
+            if (next.customAccentHex != null) {
+                p[Keys.CUSTOM_ACCENT_HEX] = next.customAccentHex!!
+            } else {
+                p.remove(Keys.CUSTOM_ACCENT_HEX)
+            }
+            p[Keys.AUTO_APPLY_FREEZE] = next.autoApplyStreakFreeze
+            p[Keys.HAS_WALKTHROUGH] = next.hasCompletedWalkthrough
+            if (next.customIconPreviewUri != null) {
+                p[Keys.CUSTOM_ICON_URI] = next.customIconPreviewUri!!
+            } else {
+                p.remove(Keys.CUSTOM_ICON_URI)
+            }
             p[Keys.REMINDERS_ENABLED] = next.remindersEnabled
             p[Keys.CH_WAKE] = next.channelWakeEnabled
             p[Keys.CH_BEDTIME] = next.channelBedtimeEnabled

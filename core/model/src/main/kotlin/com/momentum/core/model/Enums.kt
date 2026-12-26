@@ -54,6 +54,7 @@ enum class ThemeMode(val label: String) {
     SYSTEM("Follow System"),
     LIGHT("Daybook Light"),
     DARK("Graphite Dark"),
+    DARK_NIGHT("Dark Night"),
 }
 
 @Serializable

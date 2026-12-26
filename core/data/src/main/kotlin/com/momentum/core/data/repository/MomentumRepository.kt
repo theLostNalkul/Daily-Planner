@@ -335,6 +335,96 @@ class MomentumRepository @Inject constructor(
         }
     }
 
+    /**
+     * Evaluates weekly earned freezes (>= 80% habit consistency in a completed ISO week, cap 5)
+     * and optionally auto-applies a freeze to yesterday if the user missed check-in at EOD.
+     */
+    suspend fun evaluateStreakFreezeAutomation(today: LocalDate = LocalDate.now()): String? {
+        val prefs = preferencesRepository.getSnapshot()
+        var message: String? = null
+        database.withTransaction {
+            val allFreezes = healthDao.getAllStreakFreezes().map { it.toModel() }
+            val logsByDate = healthDao.getAllDailyLogs().associate { it.date to it.toModel() }
+            var balance = allFreezes.sumOf { it.delta }.coerceAtLeast(0)
+            val now = System.currentTimeMillis()
+
+            // 1. Check previous completed full ISO week for >= 80% habit consistency
+            val lastWeekStart = DateUtils.weekStart(today).minusWeeks(1)
+            val earnId = "earned-week-${DateUtils.formatIso(lastWeekStart)}"
+            val alreadyEarned = allFreezes.any { it.id == earnId }
+            if (!alreadyEarned && balance < MAX_STORED_FREEZES) {
+                var done = 0
+                var hasAnyLog = false
+                repeat(7) { offset ->
+                    val log = logsByDate[DateUtils.formatIso(lastWeekStart.plusDays(offset.toLong()))]
+                    if (log != null) {
+                        hasAnyLog = true
+                        if (log.wakeCompleted) done++
+                        if (log.exerciseCompleted) done++
+                        if (log.brushingCompleted) done++
+                    }
+                }
+                val consistencyPct = (done.toDouble() / 21.0) * 100.0
+                if (hasAnyLog && consistencyPct >= 80.0) {
+                    healthDao.upsertStreakFreeze(
+                        StreakFreezeEvent(
+                            id = earnId,
+                            type = FreezeEventType.EARNED,
+                            date = DateUtils.formatIso(lastWeekStart.plusDays(6)),
+                            delta = 1,
+                            note = "Earned: ${consistencyPct.toInt()}% habit consistency week of ${DateUtils.formatIso(lastWeekStart)}",
+                            createdAtEpochMillis = now,
+                        ).toEntity()
+                    )
+                    balance++
+                    message = "Earned +1 streak freeze for ${consistencyPct.toInt()}% weekly consistency."
+                }
+            }
+
+            // 2. Auto-apply freeze for yesterday at EOD if enabled and user missed check-in
+            if (prefs.autoApplyStreakFreeze && balance > 0) {
+                val yesterday = today.minusDays(1)
+                val yesterdayStr = DateUtils.formatIso(yesterday)
+                val dayBeforeStr = DateUtils.formatIso(today.minusDays(2))
+                val yesterdayLog = logsByDate[yesterdayStr]
+                val dayBeforeLog = logsByDate[dayBeforeStr]
+                val hadActiveStreak = dayBeforeLog != null &&
+                    (dayBeforeLog.wakeCompleted || dayBeforeLog.exerciseCompleted || dayBeforeLog.brushingCompleted || dayBeforeLog.freezeUsed)
+                val missedYesterday = yesterdayLog == null ||
+                    (!yesterdayLog.wakeCompleted && !yesterdayLog.exerciseCompleted && !yesterdayLog.brushingCompleted && !yesterdayLog.freezeUsed)
+
+                if (hadActiveStreak && missedYesterday) {
+                    val base = yesterdayLog ?: DailyHealthLog(date = yesterdayStr)
+                    healthDao.upsertDailyLog(
+                        base.copy(
+                            freezeUsed = true,
+                            freezeNote = "Auto-applied for missed check-in",
+                            updatedAtEpochMillis = now,
+                        ).toEntity()
+                    )
+                    healthDao.upsertStreakFreeze(
+                        StreakFreezeEvent(
+                            id = "auto-freeze-$yesterdayStr",
+                            type = FreezeEventType.USED,
+                            date = yesterdayStr,
+                            delta = -1,
+                            note = "Auto-applied for missed check-in on $yesterdayStr",
+                            createdAtEpochMillis = now,
+                        ).toEntity()
+                    )
+                    if (message == null) {
+                        message = "Auto-applied streak freeze for missed check-in on $yesterdayStr."
+                    }
+                }
+            }
+        }
+        return message
+    }
+
+    companion object {
+        const val MAX_STORED_FREEZES = 5
+    }
+
     // ---- Calendar Events ----
     suspend fun saveEvent(event: CalendarEventItem) {
         val now = System.currentTimeMillis()
