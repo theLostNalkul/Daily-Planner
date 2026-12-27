@@ -96,6 +96,10 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.momentum.core.designsystem.audio.LocalMomentumSounds
+import com.momentum.core.designsystem.audio.MomentumSfx
+import com.momentum.core.designsystem.audio.rememberMomentumSoundEngine
+import com.momentum.core.designsystem.components.AmbientHalftoneBackdrop
 import com.momentum.core.designsystem.components.DaybookEmptyState
 import com.momentum.core.designsystem.components.DaybookStatusBadge
 import com.momentum.core.designsystem.components.DaybookTextField
@@ -187,34 +191,42 @@ class MainActivity : ComponentActivity() {
                 isDarkNight = isDarkNight,
                 customAccentHex = shellState.preferences.customAccentHex,
             ) {
-                when {
-                    !shellState.isLoaded -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(DaybookTheme.colors.bgCanvas),
-                        )
-                    }
-                    !shellState.preferences.hasCompletedOnboarding -> {
-                        OnboardingScreen(
-                            initialSelection = shellState.preferences.enabledModules,
-                            onContinue = shellViewModel::completeOnboarding,
-                        )
-                    }
-                    else -> {
-                        MomentumAppRoot(
-                            state = shellState,
-                            isDark = useDark,
-                            onToggleTheme = { shellViewModel.toggleTheme(useDark) },
-                            onSearch = shellViewModel::search,
-                            onClearSearch = shellViewModel::clearSearch,
-                            onSaveQuickTask = shellViewModel::saveQuickTask,
-                            onSaveQuickSubject = shellViewModel::saveQuickSubject,
-                            onSaveQuickEvent = shellViewModel::saveQuickEvent,
-                            onCompleteWalkthrough = shellViewModel::completeWalkthrough,
-                            onReplayWalkthrough = shellViewModel::replayWalkthrough,
-                            onReplayOnboarding = shellViewModel::replayOnboarding,
-                        )
+                val soundEngine = rememberMomentumSoundEngine(
+                    enabled = shellState.preferences.soundEffectsEnabled,
+                )
+                CompositionLocalProvider(LocalMomentumSounds provides soundEngine) {
+                    when {
+                        !shellState.isLoaded -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(DaybookTheme.colors.bgCanvas),
+                            )
+                        }
+                        !shellState.preferences.hasCompletedOnboarding -> {
+                            OnboardingScreen(
+                                initialSelection = shellState.preferences.enabledModules,
+                                onContinue = { modules ->
+                                    soundEngine.play(MomentumSfx.UI_CLICK, volume = 0.7f)
+                                    shellViewModel.completeOnboarding(modules)
+                                },
+                            )
+                        }
+                        else -> {
+                            MomentumAppRoot(
+                                state = shellState,
+                                isDark = useDark,
+                                onToggleTheme = { shellViewModel.toggleTheme(useDark) },
+                                onSearch = shellViewModel::search,
+                                onClearSearch = shellViewModel::clearSearch,
+                                onSaveQuickTask = shellViewModel::saveQuickTask,
+                                onSaveQuickSubject = shellViewModel::saveQuickSubject,
+                                onSaveQuickEvent = shellViewModel::saveQuickEvent,
+                                onCompleteWalkthrough = shellViewModel::completeWalkthrough,
+                                onReplayWalkthrough = shellViewModel::replayWalkthrough,
+                                onReplayOnboarding = shellViewModel::replayOnboarding,
+                            )
+                        }
                     }
                 }
             }
@@ -261,10 +273,12 @@ private fun MomentumAppRoot(
 
     CompositionLocalProvider(LocalSpotlightRegistry provides spotlightRegistry) {
         BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(DaybookTheme.colors.bgCanvas),
+            modifier = Modifier.fillMaxSize(),
         ) {
+            AmbientHalftoneBackdrop(
+                intensity = 0.52f,
+                completionProgress = state.todayCompletionFraction,
+            )
             val useRail = maxWidth >= 600.dp
             val railTabs = remember(state.preferences.enabledModules) {
                 bottomTabs + allTabs.filter { !it.isCoreBottomTab }
@@ -447,7 +461,7 @@ private fun MomentumTopBar(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(DaybookTheme.colors.bgCanvas)
+            .background(Color.Transparent)
             .statusBarsPadding(),
     ) {
         Row(
@@ -597,6 +611,7 @@ private fun FloatingGlassBottomBar(
     val pillShape = RoundedCornerShape(32.dp)
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
+    val sounds = LocalMomentumSounds.current
     val scope = rememberCoroutineScope()
 
     // Single Animatable read ONLY inside graphicsLayer (zero recomposition/relayout while scrubbing!)
@@ -676,6 +691,7 @@ private fun FloatingGlassBottomBar(
                             if (hovered != dragHoverIndex) {
                                 dragHoverIndex = hovered
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                sounds?.play(MomentumSfx.UI_CLICK, volume = 0.48f)
                             }
                         },
                         onDragEnd = {
@@ -780,7 +796,10 @@ private fun FloatingGlassBottomBar(
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
-                                onClick = { onSelect(tab) },
+                                onClick = {
+                                    if (!selected) sounds?.play(MomentumSfx.UI_CLICK, volume = 0.6f)
+                                    onSelect(tab)
+                                },
                             ),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,

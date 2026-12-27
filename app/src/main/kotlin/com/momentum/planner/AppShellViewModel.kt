@@ -34,6 +34,7 @@ data class AppShellState(
     val isLoaded: Boolean = false,
     val preferences: MomentumPreferences = MomentumPreferences(),
     val todayLabel: String = DateUtils.formatFullHeader(LocalDate.now()),
+    val todayCompletionFraction: Float = 0f,
     val searchResults: List<GlobalSearchResult> = emptyList(),
     val activeReminders: List<ActiveReminderItem> = emptyList(),
     val hasActiveIndicator: Boolean = false,
@@ -53,6 +54,7 @@ class AppShellViewModel @Inject constructor(
         repository.taskOccurrences,
         repository.assignments,
         repository.calendarEvents,
+        repository.waterEntries,
         searchResults,
     ) { values ->
         val prefs = values[0] as MomentumPreferences
@@ -65,7 +67,9 @@ class AppShellViewModel @Inject constructor(
         @Suppress("UNCHECKED_CAST")
         val events = values[4] as List<CalendarEventItem>
         @Suppress("UNCHECKED_CAST")
-        val results = values[5] as List<GlobalSearchResult>
+        val waterEntries = values[5] as List<com.momentum.core.model.WaterEntry>
+        @Suppress("UNCHECKED_CAST")
+        val results = values[6] as List<GlobalSearchResult>
 
         val today = LocalDate.now()
         val todayStr = DateUtils.formatIso(today)
@@ -95,10 +99,19 @@ class AppShellViewModel @Inject constructor(
             reminders += ActiveReminderItem(it.title, "Today's event${it.startTime?.let { t -> " at $t" } ?: ""}", false)
         }
 
+        val todayProd = com.momentum.core.domain.AnalyticsCalculator.computeDailyProductivity(
+            date = today,
+            tasks = tasks,
+            occurrences = occurrences,
+            waterEntries = waterEntries,
+            waterTargetMl = prefs.waterTargetMl,
+        )
+
         AppShellState(
             isLoaded = true,
             preferences = prefs,
             todayLabel = DateUtils.formatFullHeader(today),
+            todayCompletionFraction = (todayProd.productivityPct / 100.0).coerceIn(0.0, 1.0).toFloat(),
             searchResults = results,
             activeReminders = reminders,
             hasActiveIndicator = overdueTasks.isNotEmpty() || reminders.isNotEmpty(),

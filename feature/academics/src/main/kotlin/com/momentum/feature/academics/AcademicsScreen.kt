@@ -74,7 +74,7 @@ fun AcademicsScreen(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(DaybookTheme.colors.bgCanvas),
+            .background(androidx.compose.ui.graphics.Color.Transparent),
     ) {
         val isWide = maxWidth >= 600.dp
 

@@ -1,8 +1,14 @@
 package com.momentum.core.designsystem.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,6 +19,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -30,6 +37,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,6 +47,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -47,7 +58,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import com.momentum.core.designsystem.audio.LocalMomentumSounds
+import com.momentum.core.designsystem.audio.MomentumSfx
 import com.momentum.core.designsystem.theme.DaybookTheme
+import com.momentum.core.designsystem.theme.contrastInkFor
 
 @Composable
 fun Modifier.frostedGlass(
@@ -88,20 +103,41 @@ fun Modifier.frostedGlass(
 @Composable
 fun HairlineCard(
     modifier: Modifier = Modifier,
-    backgroundColor: Color = DaybookTheme.colors.bgSurface1,
-    borderColor: Color = DaybookTheme.colors.borderHairline.copy(alpha = if (DaybookTheme.colors.isDark) 0.85f else 0.7f),
+    backgroundColor: Color = DaybookTheme.colors.bgSurface1.copy(alpha = if (DaybookTheme.colors.isDark) 0.80f else 0.90f),
+    borderColor: Color = DaybookTheme.colors.borderHairline.copy(alpha = if (DaybookTheme.colors.isDark) 0.72f else 0.78f),
     borderWidth: Dp = 1.dp,
-    cornerRadius: Dp = 18.dp,
+    cornerRadius: Dp = 20.dp,
     contentPadding: PaddingValues = PaddingValues(16.dp),
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(cornerRadius)
+    val sounds = LocalMomentumSounds.current
+    val topHighlight = if (DaybookTheme.colors.isDark) {
+        Color.White.copy(alpha = 0.11f)
+    } else {
+        borderColor
+    }
     val baseModifier = modifier
         .clip(shape)
         .background(backgroundColor)
-        .border(BorderStroke(borderWidth, borderColor), shape)
-        .let { m -> if (onClick != null) m.clickable(role = Role.Button, onClick = onClick) else m }
+        .border(
+            border = BorderStroke(
+                width = borderWidth,
+                brush = Brush.verticalGradient(
+                    colors = listOf(topHighlight, borderColor),
+                ),
+            ),
+            shape = shape,
+        )
+        .let { m ->
+            if (onClick != null) {
+                m.clickable(role = Role.Button) {
+                    sounds?.play(MomentumSfx.UI_CLICK, volume = 0.55f)
+                    onClick()
+                }
+            } else m
+        }
         .padding(contentPadding)
 
     Column(modifier = baseModifier, content = content)
@@ -172,9 +208,11 @@ fun DaybookPrimaryButton(
     enabled: Boolean = true,
     accentColor: Color = DaybookTheme.colors.accentSignal,
     contentColor: Color = DaybookTheme.colors.inkOnAccent,
+    playClickSound: Boolean = true,
 ) {
     val haptic = LocalHapticFeedback.current
-    val shape = RoundedCornerShape(14.dp)
+    val sounds = LocalMomentumSounds.current
+    val shape = RoundedCornerShape(999.dp)
     val bg = if (enabled) accentColor else DaybookTheme.colors.bgSurface2
     val fg = if (enabled) contentColor else DaybookTheme.colors.inkMuted
 
@@ -185,6 +223,7 @@ fun DaybookPrimaryButton(
             .background(bg)
             .clickable(enabled = enabled, role = Role.Button) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                if (playClickSound) sounds?.play(MomentumSfx.UI_CLICK, volume = 0.65f)
                 onClick()
             }
             .padding(horizontal = 18.dp, vertical = 12.dp),
@@ -209,15 +248,20 @@ fun DaybookSecondaryButton(
     borderColor: Color = DaybookTheme.colors.borderHairline,
     contentColor: Color = DaybookTheme.colors.inkPrimary,
     backgroundColor: Color = DaybookTheme.colors.bgSurface1,
+    playClickSound: Boolean = true,
 ) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(999.dp)
+    val sounds = LocalMomentumSounds.current
     Box(
         modifier = modifier
             .heightIn(min = 44.dp)
             .clip(shape)
             .background(backgroundColor)
             .border(1.dp, borderColor, shape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button) {
+                if (playClickSound) sounds?.play(MomentumSfx.UI_CLICK, volume = 0.58f)
+                onClick()
+            }
             .padding(horizontal = 14.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -238,6 +282,7 @@ fun DaybookChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     selectedAccent: Color = DaybookTheme.colors.accentSignal,
+    playClickSound: Boolean = true,
 ) {
     val bg by animateColorAsState(
         targetValue = if (selected) selectedAccent.copy(alpha = 0.14f) else DaybookTheme.colors.bgSurface1,
@@ -251,6 +296,7 @@ fun DaybookChip(
     )
     val fg = if (selected) selectedAccent else DaybookTheme.colors.inkSecondary
     val shape = RoundedCornerShape(999.dp)
+    val sounds = LocalMomentumSounds.current
 
     Box(
         modifier = modifier
@@ -258,7 +304,10 @@ fun DaybookChip(
             .clip(shape)
             .background(bg)
             .border(1.dp, border, shape)
-            .clickable(role = Role.Tab, onClick = onClick)
+            .clickable(role = Role.Tab) {
+                if (playClickSound) sounds?.play(MomentumSfx.UI_CLICK, volume = 0.58f)
+                onClick()
+            }
             .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -312,6 +361,11 @@ fun DaybookCheckBox(
     checkedColor: Color = DaybookTheme.colors.accentSage,
 ) {
     val haptic = LocalHapticFeedback.current
+    val sounds = LocalMomentumSounds.current
+    val scope = rememberCoroutineScope()
+    val bounceScale = remember { Animatable(1f) }
+    val ringBurst = remember { Animatable(0f) }
+
     val bg by animateColorAsState(
         targetValue = if (checked) checkedColor else Color.Transparent,
         animationSpec = tween(140),
@@ -330,13 +384,53 @@ fun DaybookCheckBox(
             .semantics { this.contentDescription = contentDescription }
             .clickable(role = Role.Checkbox) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onCheckedChange(!checked)
+                val next = !checked
+                if (next) {
+                    sounds?.play(MomentumSfx.TASK_COMPLETE)
+                    scope.launch {
+                        bounceScale.snapTo(0.84f)
+                        bounceScale.animateTo(
+                            targetValue = 1f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessMedium,
+                            ),
+                        )
+                    }
+                    scope.launch {
+                        ringBurst.snapTo(0f)
+                        ringBurst.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+                        )
+                        ringBurst.snapTo(0f)
+                    }
+                } else {
+                    sounds?.play(MomentumSfx.UI_CLICK, volume = 0.45f)
+                }
+                onCheckedChange(next)
             },
         contentAlignment = Alignment.Center,
     ) {
+        // Draw-phase radial ring burst on check (never replays on scroll!)
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val t = ringBurst.value
+            if (t > 0.01f && t < 0.99f) {
+                val radius = (12.dp.toPx()) + (9.dp.toPx()) * t
+                drawCircle(
+                    color = checkedColor.copy(alpha = (1f - t) * 0.65f),
+                    radius = radius,
+                    style = Stroke(width = (2.5.dp.toPx()) * (1f - 0.6f * t)),
+                )
+            }
+        }
         Box(
             modifier = Modifier
                 .size(24.dp)
+                .graphicsLayer {
+                    scaleX = bounceScale.value
+                    scaleY = bounceScale.value
+                }
                 .clip(checkShape)
                 .border(1.75.dp, borderColor, checkShape)
                 .background(bg),
@@ -346,7 +440,7 @@ fun DaybookCheckBox(
                 Icon(
                     imageVector = Icons.Outlined.Check,
                     contentDescription = null,
-                    tint = DaybookTheme.colors.inkOnAccent,
+                    tint = contrastInkFor(checkedColor),
                     modifier = Modifier.size(15.dp),
                 )
             }
@@ -362,7 +456,15 @@ fun DaybookHairlineProgressBar(
     trackColor: Color = DaybookTheme.colors.bgSurface2,
     height: Dp = 8.dp,
 ) {
-    val clamped = progress.coerceIn(0f, 1f)
+    val clampedTarget = progress.coerceIn(0f, 1f)
+    val animatedFill by animateFloatAsState(
+        targetValue = clampedTarget,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessLow,
+        ),
+        label = "progressFill",
+    )
     val shape = RoundedCornerShape(999.dp)
     Box(
         modifier = modifier
@@ -373,7 +475,7 @@ fun DaybookHairlineProgressBar(
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth(clamped)
+                .fillMaxWidth(animatedFill.coerceIn(0f, 1f))
                 .height(height)
                 .clip(shape)
                 .background(fillColor),
@@ -439,12 +541,16 @@ fun DaybookLinkText(
     modifier: Modifier = Modifier,
     color: Color = DaybookTheme.colors.accentSignal,
 ) {
+    val sounds = LocalMomentumSounds.current
     Text(
         text = text,
         style = DaybookTheme.typography.monoSmall,
         color = color,
         modifier = modifier
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(role = Role.Button) {
+                sounds?.play(MomentumSfx.UI_CLICK, volume = 0.55f)
+                onClick()
+            }
             .padding(vertical = 4.dp),
     )
 }

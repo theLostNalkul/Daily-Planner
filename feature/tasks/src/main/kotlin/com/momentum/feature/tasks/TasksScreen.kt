@@ -81,7 +81,7 @@ fun TasksScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(DaybookTheme.colors.bgCanvas),
+            .background(androidx.compose.ui.graphics.Color.Transparent),
     ) {
         // Editorial header + Quick Add
         Column(

@@ -1,5 +1,10 @@
 package com.momentum.feature.dashboard
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,15 +34,32 @@ import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.momentum.core.designsystem.audio.LocalMomentumSounds
+import com.momentum.core.designsystem.audio.MomentumSfx
+import com.momentum.core.designsystem.components.CompletionPulseAuraBox
 import com.momentum.core.designsystem.components.CompletionRingChart
 import com.momentum.core.designsystem.components.DaybookCheckBox
 import com.momentum.core.designsystem.components.DaybookChip
@@ -50,11 +72,16 @@ import com.momentum.core.designsystem.components.EditorialSectionHeader
 import com.momentum.core.designsystem.components.HairlineCard
 import com.momentum.core.designsystem.components.HairlineDivider
 import com.momentum.core.designsystem.components.MicroLabel
+import com.momentum.core.designsystem.components.WaterCompletionAuraBox
 import com.momentum.core.designsystem.theme.DaybookTheme
+import com.momentum.core.designsystem.theme.contrastInkFor
 import com.momentum.core.domain.DateUtils
 import com.momentum.core.model.FocusModule
+import kotlinx.coroutines.launch
+import java.time.LocalTime
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -73,6 +100,43 @@ fun DashboardScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val prod = state.productivity
     val enabled = state.enabledModules
+    val sounds = LocalMomentumSounds.current
+    var waterAuraTrigger by remember { mutableIntStateOf(0) }
+    var consumedWaterAura by remember { mutableIntStateOf(0) }
+    var heroAuraTrigger by remember { mutableIntStateOf(0) }
+    var consumedHeroAura by remember { mutableIntStateOf(0) }
+    var hasSeenInitialProd by remember { mutableStateOf(false) }
+    var wasDayComplete by remember { mutableStateOf(false) }
+
+    val liveProdPct = prod?.productivityPct ?: 0.0
+    LaunchedEffect(prod != null, liveProdPct >= 99.5) {
+        if (prod == null) return@LaunchedEffect
+        val isCompleteNow = liveProdPct >= 99.5
+        if (!hasSeenInitialProd) {
+            hasSeenInitialProd = true
+            wasDayComplete = isCompleteNow
+        } else if (isCompleteNow && !wasDayComplete) {
+            wasDayComplete = true
+            heroAuraTrigger++
+        } else if (!isCompleteNow) {
+            wasDayComplete = false
+        }
+    }
+
+    val motivatingLine = remember(liveProdPct, prod?.taskTotal, prod?.taskCompleted) {
+        val hour = LocalTime.now().hour
+        val taskTotal = prod?.taskTotal ?: 0
+        val taskDone = prod?.taskCompleted ?: 0
+        val left = (taskTotal - taskDone).coerceAtLeast(0)
+        when {
+            liveProdPct >= 99.5 -> "Locked in. You hit everything today."
+            liveProdPct >= 70.0 -> if (left == 1) "One task left — finish strong today." else "Almost there. Finish strong today."
+            liveProdPct >= 30.0 -> "Good pace. Keep the momentum going."
+            hour < 12 -> "Fresh slate. Knock out one quick win first."
+            hour < 17 -> "Plenty of day left. Pick your next step."
+            else -> "Still time for one meaningful win tonight."
+        }
+    }
 
     val showTasks = FocusModule.TASKS in enabled
     val showHabits = FocusModule.HABITS in enabled
@@ -84,51 +148,64 @@ fun DashboardScreen(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(DaybookTheme.colors.bgCanvas),
+            .background(androidx.compose.ui.graphics.Color.Transparent),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // 1. Calm Hero Summary — instantly communicates today's progress & action
+        // 1. Calm Hero Summary — instantly communicates today's progress & motivation
         item {
-            HairlineCard(
-                contentPadding = PaddingValues(18.dp),
+            CompletionPulseAuraBox(
+                triggerCount = heroAuraTrigger,
+                consumedCount = consumedHeroAura,
+                onAuraStarted = { consumedHeroAura = it },
+                durationMillis = 1_400,
+                showSparkles = true,
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                HairlineCard(
+                    contentPadding = PaddingValues(18.dp),
                 ) {
-                    CompletionRingChart(
-                        progressPercent = prod?.productivityPct,
-                        size = 84.dp,
-                        strokeWidth = 8.dp,
-                        fillColor = DaybookTheme.colors.accentSignal,
-                    )
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        Text(
-                            text = state.greeting.trimEnd('.'),
-                            style = DaybookTheme.typography.sectionTitle,
-                            color = DaybookTheme.colors.inkPrimary,
+                        CompletionRingChart(
+                            progressPercent = prod?.productivityPct,
+                            size = 84.dp,
+                            strokeWidth = 8.dp,
+                            fillColor = if (liveProdPct >= 99.5) Color(0xFF34D399) else DaybookTheme.colors.accentSignal,
                         )
-                        val taskCount = prod?.taskTotal ?: 0
-                        val taskDone = prod?.taskCompleted ?: 0
-                        val summaryLine = when {
-                            showTasks && taskCount > 0 -> "$taskDone of $taskCount tasks done today"
-                            showHydration -> "${prod?.waterMl ?: 0} / ${prod?.waterTargetMl ?: 3000} ml logged today"
-                            else -> "Everything you need for today in one place."
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = state.greeting.trimEnd('.'),
+                                style = DaybookTheme.typography.sectionTitle,
+                                color = DaybookTheme.colors.inkPrimary,
+                            )
+                            Text(
+                                text = motivatingLine,
+                                style = DaybookTheme.typography.bodySmall,
+                                color = if (liveProdPct >= 99.5) Color(0xFF34D399) else DaybookTheme.colors.inkSecondary,
+                            )
+                            val taskCount = prod?.taskTotal ?: 0
+                            val taskDone = prod?.taskCompleted ?: 0
+                            val summaryLine = when {
+                                showTasks && taskCount > 0 -> "$taskDone of $taskCount tasks done"
+                                showHydration -> "${prod?.waterMl ?: 0} / ${prod?.waterTargetMl ?: 3000} ml water"
+                                else -> "Focused day view"
+                            }
+                            Text(
+                                text = summaryLine,
+                                style = DaybookTheme.typography.microLabel,
+                                color = DaybookTheme.colors.inkMuted,
+                            )
+                            DaybookLinkText(
+                                text = "Weekly report →",
+                                onClick = onOpenReports,
+                            )
                         }
-                        Text(
-                            text = summaryLine,
-                            style = DaybookTheme.typography.bodySmall,
-                            color = DaybookTheme.colors.inkSecondary,
-                        )
-                        DaybookLinkText(
-                            text = "Weekly report →",
-                            onClick = onOpenReports,
-                        )
                     }
                 }
             }
@@ -152,7 +229,16 @@ fun DashboardScreen(
                     DaybookChip(
                         label = "+ 250 ml",
                         selected = false,
-                        onClick = { viewModel.quickAddWater(250) },
+                        playClickSound = ((prod?.waterMl ?: 0) >= (prod?.waterTargetMl ?: 3000) || (prod?.waterMl ?: 0) + 250 < (prod?.waterTargetMl ?: 3000)),
+                        onClick = {
+                            val before = prod?.waterMl ?: 0
+                            val target = prod?.waterTargetMl ?: 3000
+                            viewModel.quickAddWater(250)
+                            if (before < target && before + 250 >= target) {
+                                waterAuraTrigger++
+                                sounds?.play(MomentumSfx.PROCESS_DONE)
+                            }
+                        },
                         selectedAccent = DaybookTheme.colors.accentSlate,
                     )
                 }
@@ -250,19 +336,28 @@ fun DashboardScreen(
                         QuickHabitPill(
                             label = "Wake-up",
                             done = state.wakeDoneToday,
-                            onClick = viewModel::toggleWakeToday,
+                            onClick = {
+                                if (!state.wakeDoneToday) sounds?.play(MomentumSfx.TASK_COMPLETE) else sounds?.play(MomentumSfx.UI_CLICK, 0.45f)
+                                viewModel.toggleWakeToday()
+                            },
                             modifier = Modifier.weight(1f),
                         )
                         QuickHabitPill(
                             label = "Exercise",
                             done = state.exerciseDoneToday,
-                            onClick = viewModel::toggleExerciseToday,
+                            onClick = {
+                                if (!state.exerciseDoneToday) sounds?.play(MomentumSfx.TASK_COMPLETE) else sounds?.play(MomentumSfx.UI_CLICK, 0.45f)
+                                viewModel.toggleExerciseToday()
+                            },
                             modifier = Modifier.weight(1f),
                         )
                         QuickHabitPill(
                             label = "Brushing",
                             done = state.brushingDoneToday,
-                            onClick = viewModel::toggleBrushingToday,
+                            onClick = {
+                                if (!state.brushingDoneToday) sounds?.play(MomentumSfx.TASK_COMPLETE) else sounds?.play(MomentumSfx.UI_CLICK, 0.45f)
+                                viewModel.toggleBrushingToday()
+                            },
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -278,6 +373,11 @@ fun DashboardScreen(
                 val waterPct = prod?.waterCappedPct?.roundToInt() ?: 0
                 val done = waterMl >= targetMl
 
+                WaterCompletionAuraBox(
+                    triggerCount = waterAuraTrigger,
+                    consumedCount = consumedWaterAura,
+                    onAuraStarted = { consumedWaterAura = it },
+                ) {
                 HairlineCard(onClick = onOpenHealth) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -328,7 +428,16 @@ fun DashboardScreen(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(999.dp))
                                     .background(DaybookTheme.colors.bgSurface2)
-                                    .clickable { viewModel.quickAddWater(ml) }
+                                    .clickable {
+                                        val before = waterMl
+                                        viewModel.quickAddWater(ml)
+                                        if (before < targetMl && before + ml >= targetMl) {
+                                            waterAuraTrigger++
+                                            sounds?.play(MomentumSfx.PROCESS_DONE)
+                                        } else {
+                                            sounds?.play(MomentumSfx.UI_CLICK, volume = 0.58f)
+                                        }
+                                    }
                                     .padding(horizontal = 14.dp, vertical = 8.dp),
                             ) {
                                 Row(
@@ -350,6 +459,7 @@ fun DashboardScreen(
                             }
                         }
                     }
+                }
                 }
             }
         }
@@ -463,16 +573,65 @@ private fun QuickHabitPill(
     modifier: Modifier = Modifier,
 ) {
     val accent = DaybookTheme.colors.accentSage
+    val scope = rememberCoroutineScope()
+    val popScale = remember { Animatable(1f) }
+    val pulse = remember { Animatable(0f) }
+
     Column(
         modifier = modifier
+            .graphicsLayer {
+                scaleX = popScale.value
+                scaleY = popScale.value
+            }
             .clip(RoundedCornerShape(16.dp))
             .background(if (done) accent.copy(alpha = 0.14f) else DaybookTheme.colors.bgSurface1)
+            .drawWithContent {
+                drawContent()
+                val t = pulse.value
+                if (t > 0.01f && t < 0.99f) {
+                    val env = sin(t * Math.PI).toFloat().coerceIn(0f, 1f)
+                    val corner = 16.dp.toPx()
+                    val headX = size.width * (1.2f - 1.4f * t)
+                    drawRoundRect(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color(0xFF34D399).copy(alpha = 0.85f * env),
+                                Color(0xFFA7F3D0).copy(alpha = env),
+                                Color.Transparent,
+                            ),
+                            startX = headX - size.width * 0.45f,
+                            endX = headX + size.width * 0.45f,
+                        ),
+                        topLeft = Offset(1.dp.toPx(), 1.dp.toPx()),
+                        size = Size(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()),
+                        cornerRadius = CornerRadius(corner, corner),
+                        style = Stroke(width = 2.5.dp.toPx()),
+                    )
+                }
+            }
             .border(
                 width = 1.dp,
                 color = if (done) accent.copy(alpha = 0.65f) else DaybookTheme.colors.borderHairline,
                 shape = RoundedCornerShape(16.dp),
             )
-            .clickable(onClick = onClick)
+            .clickable {
+                if (!done) {
+                    scope.launch {
+                        popScale.snapTo(0.93f)
+                        popScale.animateTo(
+                            1f,
+                            spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                        )
+                    }
+                    scope.launch {
+                        pulse.snapTo(0f)
+                        pulse.animateTo(1f, tween(620, easing = FastOutSlowInEasing))
+                        pulse.snapTo(0f)
+                    }
+                }
+                onClick()
+            }
             .padding(horizontal = 10.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -488,7 +647,7 @@ private fun QuickHabitPill(
                 Icon(
                     Icons.Outlined.Check,
                     contentDescription = null,
-                    tint = DaybookTheme.colors.inkOnAccent,
+                    tint = contrastInkFor(accent),
                     modifier = Modifier.size(14.dp),
                 )
             }

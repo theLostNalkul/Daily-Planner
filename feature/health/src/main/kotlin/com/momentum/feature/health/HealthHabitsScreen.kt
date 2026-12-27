@@ -1,6 +1,17 @@
 package com.momentum.feature.health
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,20 +49,32 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.momentum.core.designsystem.audio.LocalMomentumSounds
+import com.momentum.core.designsystem.audio.MomentumSfx
 import com.momentum.core.designsystem.components.BarChartPoint
+import com.momentum.core.designsystem.components.CompletionPulseAuraBox
 import com.momentum.core.designsystem.components.DaybookChip
 import com.momentum.core.designsystem.components.DaybookEmptyState
 import com.momentum.core.designsystem.components.DaybookHairlineProgressBar
@@ -66,10 +89,14 @@ import com.momentum.core.designsystem.components.HairlineDivider
 import com.momentum.core.designsystem.components.HeatmapCellUi
 import com.momentum.core.designsystem.components.HydrationBarChart
 import com.momentum.core.designsystem.components.MicroLabel
+import com.momentum.core.designsystem.components.WaterCompletionAuraBox
 import com.momentum.core.designsystem.theme.DaybookTheme
+import com.momentum.core.designsystem.theme.contrastInkFor
 import com.momentum.core.domain.DateUtils
 import com.momentum.core.model.FocusModule
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 @Composable
 fun HealthHabitsScreen(
@@ -78,6 +105,7 @@ fun HealthHabitsScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val log = state.selectedLog
+    val sounds = LocalMomentumSounds.current
     val enabled = state.preferences.enabledModules
     val showHabits = FocusModule.HABITS in enabled
     val showHydration = FocusModule.HYDRATION in enabled
@@ -91,6 +119,10 @@ fun HealthHabitsScreen(
     var showCustomWater by remember { mutableStateOf(false) }
     var showFreezeConfirm by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
+    var waterAuraTrigger by remember { mutableIntStateOf(0) }
+    var consumedWaterAura by remember { mutableIntStateOf(0) }
+    var logAuraTrigger by remember { mutableIntStateOf(0) }
+    var consumedLogAura by remember { mutableIntStateOf(0) }
     var studyInput by remember(state.selectedDate, log.studyMinutes) {
         mutableStateOf(if (log.studyMinutes > 0) log.studyMinutes.toString() else "")
     }
@@ -139,7 +171,7 @@ fun HealthHabitsScreen(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(DaybookTheme.colors.bgCanvas),
+            .background(Color.Transparent),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -242,7 +274,10 @@ fun HealthHabitsScreen(
                             streak = state.streaks.wakeDays,
                             completed = log.wakeCompleted,
                             accent = DaybookTheme.colors.accentOchre,
-                            onToggle = viewModel::toggleWake,
+                            onToggle = {
+                                if (!log.wakeCompleted) sounds?.play(MomentumSfx.TASK_COMPLETE) else sounds?.play(MomentumSfx.UI_CLICK, 0.45f)
+                                viewModel.toggleWake()
+                            },
                             modifier = Modifier.weight(1f),
                         )
                         HabitTile(
@@ -252,7 +287,10 @@ fun HealthHabitsScreen(
                             streak = state.streaks.exerciseDays,
                             completed = log.exerciseCompleted,
                             accent = DaybookTheme.colors.accentSage,
-                            onToggle = viewModel::toggleExercise,
+                            onToggle = {
+                                if (!log.exerciseCompleted) sounds?.play(MomentumSfx.TASK_COMPLETE) else sounds?.play(MomentumSfx.UI_CLICK, 0.45f)
+                                viewModel.toggleExercise()
+                            },
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -264,7 +302,10 @@ fun HealthHabitsScreen(
                             streak = state.streaks.brushingDays,
                             completed = log.brushingCompleted,
                             accent = DaybookTheme.colors.accentSignal,
-                            onToggle = viewModel::toggleBrushing,
+                            onToggle = {
+                                if (!log.brushingCompleted) sounds?.play(MomentumSfx.TASK_COMPLETE) else sounds?.play(MomentumSfx.UI_CLICK, 0.45f)
+                                viewModel.toggleBrushing()
+                            },
                             modifier = Modifier.weight(1f),
                         )
                         HabitTile(
@@ -274,7 +315,15 @@ fun HealthHabitsScreen(
                             streak = null,
                             completed = isWaterDone,
                             accent = DaybookTheme.colors.accentSlate,
-                            onToggle = viewModel::toggleWaterManual,
+                            onToggle = {
+                                if (!isWaterDone) {
+                                    waterAuraTrigger++
+                                    sounds?.play(MomentumSfx.PROCESS_DONE)
+                                } else {
+                                    sounds?.play(MomentumSfx.UI_CLICK, 0.45f)
+                                }
+                                viewModel.toggleWaterManual()
+                            },
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -288,6 +337,11 @@ fun HealthHabitsScreen(
                 val pctInt = state.selectedDayWaterExactPct.roundToInt()
                 val waterAccent = if (isWaterDone) DaybookTheme.colors.accentSage else DaybookTheme.colors.accentSlate
 
+                WaterCompletionAuraBox(
+                    triggerCount = waterAuraTrigger,
+                    consumedCount = consumedWaterAura,
+                    onAuraStarted = { consumedWaterAura = it },
+                ) {
                 HairlineCard {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -320,7 +374,16 @@ fun HealthHabitsScreen(
                         listOf(250, 500, 750).forEach { ml ->
                             DaybookSecondaryButton(
                                 text = "+$ml ml",
-                                onClick = { viewModel.addWater(ml) },
+                                playClickSound = (state.selectedDayWaterMl >= state.preferences.waterTargetMl || state.selectedDayWaterMl + ml < state.preferences.waterTargetMl),
+                                onClick = {
+                                    val before = state.selectedDayWaterMl
+                                    val target = state.preferences.waterTargetMl
+                                    viewModel.addWater(ml)
+                                    if (before < target && before + ml >= target) {
+                                        waterAuraTrigger++
+                                        sounds?.play(MomentumSfx.PROCESS_DONE)
+                                    }
+                                },
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -367,8 +430,16 @@ fun HealthHabitsScreen(
                                 DaybookPrimaryButton(
                                     text = "Add",
                                     enabled = (customWater.toIntOrNull() ?: 0) > 0,
+                                    playClickSound = (state.selectedDayWaterMl >= state.preferences.waterTargetMl || state.selectedDayWaterMl + (customWater.toIntOrNull() ?: 0) < state.preferences.waterTargetMl),
                                     onClick = {
-                                        customWater.toIntOrNull()?.let { viewModel.addWater(it) }
+                                        val addMl = customWater.toIntOrNull() ?: return@DaybookPrimaryButton
+                                        val before = state.selectedDayWaterMl
+                                        val target = state.preferences.waterTargetMl
+                                        viewModel.addWater(addMl)
+                                        if (before < target && before + addMl >= target) {
+                                            waterAuraTrigger++
+                                            sounds?.play(MomentumSfx.PROCESS_DONE)
+                                        }
                                         customWater = ""
                                     },
                                 )
@@ -403,63 +474,105 @@ fun HealthHabitsScreen(
                         }
                     }
                 }
+                }
             }
         }
 
         // Session Logger (Workouts & Study)
         if (showWorkouts) {
             item {
-                HairlineCard {
-                    EditorialSectionHeader(title = "Log time")
-                    Spacer(modifier = Modifier.height(12.dp))
+                CompletionPulseAuraBox(
+                    triggerCount = logAuraTrigger,
+                    consumedCount = consumedLogAura,
+                    onAuraStarted = { consumedLogAura = it },
+                    durationMillis = 720,
+                ) {
+                    HairlineCard {
+                        EditorialSectionHeader(title = "Log time")
+                        Spacer(modifier = Modifier.height(12.dp))
 
-                    MicroLabel("Study minutes")
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        DaybookTextField(
-                            value = studyInput,
-                            onValueChange = { v -> studyInput = v.filter { it.isDigit() } },
-                            placeholder = "0",
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            textStyle = DaybookTheme.typography.monoBody,
-                            modifier = Modifier.weight(1f),
-                        )
-                        DaybookPrimaryButton(
-                            text = "Save",
-                            onClick = { viewModel.setStudyMinutes(studyInput.toIntOrNull() ?: 0) },
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(15, 30, 60).forEach { m ->
-                            DaybookChip(label = "+${m}m", selected = false, onClick = { viewModel.addStudyMinutes(m) })
+                        MicroLabel("Study minutes")
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            DaybookTextField(
+                                value = studyInput,
+                                onValueChange = { v -> studyInput = v.filter { it.isDigit() } },
+                                placeholder = "0",
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                textStyle = DaybookTheme.typography.monoBody,
+                                modifier = Modifier.weight(1f),
+                            )
+                            DaybookPrimaryButton(
+                                text = "Save",
+                                playClickSound = (studyInput.toIntOrNull() ?: 0) <= 0,
+                                onClick = {
+                                    val mins = studyInput.toIntOrNull() ?: 0
+                                    viewModel.setStudyMinutes(mins)
+                                    if (mins > 0) {
+                                        logAuraTrigger++
+                                        sounds?.play(MomentumSfx.TASK_COMPLETE)
+                                    }
+                                },
+                            )
                         }
-                    }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(15, 30, 60).forEach { m ->
+                                DaybookChip(
+                                    label = "+${m}m",
+                                    selected = false,
+                                    playClickSound = false,
+                                    onClick = {
+                                        viewModel.addStudyMinutes(m)
+                                        logAuraTrigger++
+                                        sounds?.play(MomentumSfx.TASK_COMPLETE)
+                                    },
+                                )
+                            }
+                        }
 
-                    Spacer(modifier = Modifier.height(14.dp))
-                    HairlineDivider()
-                    Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(14.dp))
+                        HairlineDivider()
+                        Spacer(modifier = Modifier.height(14.dp))
 
-                    MicroLabel("Workout minutes")
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        DaybookTextField(
-                            value = workoutInput,
-                            onValueChange = { v -> workoutInput = v.filter { it.isDigit() } },
-                            placeholder = "0",
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            textStyle = DaybookTheme.typography.monoBody,
-                            modifier = Modifier.weight(1f),
-                        )
-                        DaybookPrimaryButton(
-                            text = "Save",
-                            onClick = { viewModel.setWorkoutMinutes(workoutInput.toIntOrNull() ?: 0) },
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(15, 30, 60).forEach { m ->
-                            DaybookChip(label = "+${m}m", selected = false, onClick = { viewModel.addWorkoutMinutes(m) })
+                        MicroLabel("Workout minutes")
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            DaybookTextField(
+                                value = workoutInput,
+                                onValueChange = { v -> workoutInput = v.filter { it.isDigit() } },
+                                placeholder = "0",
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                textStyle = DaybookTheme.typography.monoBody,
+                                modifier = Modifier.weight(1f),
+                            )
+                            DaybookPrimaryButton(
+                                text = "Save",
+                                playClickSound = (workoutInput.toIntOrNull() ?: 0) <= 0,
+                                onClick = {
+                                    val mins = workoutInput.toIntOrNull() ?: 0
+                                    viewModel.setWorkoutMinutes(mins)
+                                    if (mins > 0) {
+                                        logAuraTrigger++
+                                        sounds?.play(MomentumSfx.TASK_COMPLETE)
+                                    }
+                                },
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(15, 30, 60).forEach { m ->
+                                DaybookChip(
+                                    label = "+${m}m",
+                                    selected = false,
+                                    playClickSound = false,
+                                    onClick = {
+                                        viewModel.addWorkoutMinutes(m)
+                                        logAuraTrigger++
+                                        sounds?.play(MomentumSfx.TASK_COMPLETE)
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -587,16 +700,65 @@ private fun HabitTile(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val scope = rememberCoroutineScope()
+    val popScale = remember { Animatable(1f) }
+    val pulse = remember { Animatable(0f) }
+
     Column(
         modifier = modifier
+            .graphicsLayer {
+                scaleX = popScale.value
+                scaleY = popScale.value
+            }
             .clip(RoundedCornerShape(20.dp))
             .background(if (completed) accent.copy(alpha = 0.12f) else DaybookTheme.colors.bgSurface1)
+            .drawWithContent {
+                drawContent()
+                val t = pulse.value
+                if (t > 0.01f && t < 0.99f) {
+                    val env = sin(t * Math.PI).toFloat().coerceIn(0f, 1f)
+                    val corner = 20.dp.toPx()
+                    val headX = size.width * (1.25f - 1.5f * t)
+                    drawRoundRect(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color(0xFF34D399).copy(alpha = 0.85f * env),
+                                Color(0xFFA7F3D0).copy(alpha = env),
+                                Color.Transparent,
+                            ),
+                            startX = headX - size.width * 0.45f,
+                            endX = headX + size.width * 0.45f,
+                        ),
+                        topLeft = Offset(1.dp.toPx(), 1.dp.toPx()),
+                        size = Size(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()),
+                        cornerRadius = CornerRadius(corner, corner),
+                        style = Stroke(width = 2.8.dp.toPx()),
+                    )
+                }
+            }
             .border(
                 width = if (completed) 1.5.dp else 1.dp,
                 color = if (completed) accent.copy(alpha = 0.65f) else DaybookTheme.colors.borderHairline,
                 shape = RoundedCornerShape(20.dp),
             )
-            .clickable(onClick = onToggle)
+            .clickable {
+                if (!completed) {
+                    scope.launch {
+                        popScale.snapTo(0.95f)
+                        popScale.animateTo(
+                            1f,
+                            spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                        )
+                    }
+                    scope.launch {
+                        pulse.snapTo(0f)
+                        pulse.animateTo(1f, tween(680, easing = FastOutSlowInEasing))
+                        pulse.snapTo(0f)
+                    }
+                }
+                onToggle()
+            }
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -631,7 +793,7 @@ private fun HabitTile(
                     Icon(
                         Icons.Outlined.Check,
                         contentDescription = "Done",
-                        tint = DaybookTheme.colors.inkOnAccent,
+                        tint = contrastInkFor(accent),
                         modifier = Modifier.size(14.dp),
                     )
                 }
@@ -659,11 +821,20 @@ private fun HabitTile(
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (streak != null && streak > 0) {
-                    Text(
-                        text = "${streak}d",
-                        style = DaybookTheme.typography.monoSmall,
-                        color = accent,
-                    )
+                    AnimatedContent(
+                        targetState = streak,
+                        transitionSpec = {
+                            (slideInVertically { it } + fadeIn()) togetherWith
+                                (slideOutVertically { -it } + fadeOut())
+                        },
+                        label = "streakRoll",
+                    ) { count ->
+                        Text(
+                            text = "${count}d",
+                            style = DaybookTheme.typography.monoSmall,
+                            color = accent,
+                        )
+                    }
                 }
             }
         }

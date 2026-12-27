@@ -1,5 +1,9 @@
 package com.momentum.core.designsystem.components
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -52,8 +56,24 @@ fun CompletionRingChart(
     trackColor: Color = DaybookTheme.colors.bgSurface2,
     fillColor: Color = DaybookTheme.colors.accentSage,
 ) {
-    val pct = ((progressPercent ?: 0.0) / 100.0).coerceIn(0.0, 1.0).toFloat()
-    val displayText = if (progressPercent == null) "—" else "${progressPercent.roundToInt()}%"
+    val targetPct = ((progressPercent ?: 0.0) / 100.0).coerceIn(0.0, 1.0).toFloat()
+    val animatedPct by animateFloatAsState(
+        targetValue = targetPct,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessLow,
+        ),
+        label = "ringArcProgress",
+    )
+    val animatedNumber by animateIntAsState(
+        targetValue = progressPercent?.roundToInt()?.coerceIn(0, 100) ?: 0,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "ringNumberRoll",
+    )
+    val displayText = if (progressPercent == null) "—" else "$animatedNumber%"
 
     Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.size(size)) {
@@ -69,11 +89,11 @@ fun CompletionRingChart(
                 size = arcSize,
                 style = Stroke(width = strokePx, cap = StrokeCap.Round),
             )
-            if (pct > 0f) {
+            if (animatedPct > 0.002f) {
                 drawArc(
                     color = fillColor,
                     startAngle = -90f,
-                    sweepAngle = pct * 360f,
+                    sweepAngle = animatedPct * 360f,
                     useCenter = false,
                     topLeft = Offset(inset, inset),
                     size = arcSize,

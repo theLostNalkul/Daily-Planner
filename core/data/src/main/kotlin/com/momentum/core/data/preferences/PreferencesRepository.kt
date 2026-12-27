@@ -32,6 +32,7 @@ class PreferencesRepository @Inject constructor(
         val HAS_ONBOARDING = booleanPreferencesKey("has_completed_onboarding")
         val ENABLED_MODULES = stringPreferencesKey("enabled_modules")
         val HAS_WALKTHROUGH = booleanPreferencesKey("has_completed_walkthrough")
+        val SOUND_EFFECTS_ENABLED = booleanPreferencesKey("sound_effects_enabled")
         val CUSTOM_ICON_URI = stringPreferencesKey("custom_icon_preview_uri")
         val REMINDERS_ENABLED = booleanPreferencesKey("reminders_enabled")
         val CH_WAKE = booleanPreferencesKey("ch_wake")
@@ -55,6 +56,7 @@ class PreferencesRepository @Inject constructor(
             hasCompletedOnboarding = p[Keys.HAS_ONBOARDING] ?: false,
             enabledModules = decodeModules(p[Keys.ENABLED_MODULES]),
             hasCompletedWalkthrough = p[Keys.HAS_WALKTHROUGH] ?: false,
+            soundEffectsEnabled = p[Keys.SOUND_EFFECTS_ENABLED] ?: true,
             customIconPreviewUri = p[Keys.CUSTOM_ICON_URI],
             remindersEnabled = p[Keys.REMINDERS_ENABLED] ?: false,
             channelWakeEnabled = p[Keys.CH_WAKE] ?: true,
@@ -82,6 +84,7 @@ class PreferencesRepository @Inject constructor(
                 hasCompletedOnboarding = p[Keys.HAS_ONBOARDING] ?: false,
                 enabledModules = decodeModules(p[Keys.ENABLED_MODULES]),
                 hasCompletedWalkthrough = p[Keys.HAS_WALKTHROUGH] ?: false,
+                soundEffectsEnabled = p[Keys.SOUND_EFFECTS_ENABLED] ?: true,
                 customIconPreviewUri = p[Keys.CUSTOM_ICON_URI],
                 remindersEnabled = p[Keys.REMINDERS_ENABLED] ?: false,
                 channelWakeEnabled = p[Keys.CH_WAKE] ?: true,
@@ -106,6 +109,7 @@ class PreferencesRepository @Inject constructor(
             p[Keys.HAS_ONBOARDING] = next.hasCompletedOnboarding
             p[Keys.ENABLED_MODULES] = encodeModules(next.enabledModules)
             p[Keys.HAS_WALKTHROUGH] = next.hasCompletedWalkthrough
+            p[Keys.SOUND_EFFECTS_ENABLED] = next.soundEffectsEnabled
             if (next.customIconPreviewUri != null) {
                 p[Keys.CUSTOM_ICON_URI] = next.customIconPreviewUri!!
             } else {

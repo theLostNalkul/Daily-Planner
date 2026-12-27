@@ -52,6 +52,10 @@ fun MomentumTheme(
     val colors = if (customAccent != null) {
         baseColors.copy(
             accentSignal = customAccent,
+            accentSage = customAccent,
+            accentSlate = customAccent,
+            accentOchre = customAccent,
+            accentDanger = customAccent,
             inkOnAccent = contrastInkFor(customAccent),
         )
     } else {

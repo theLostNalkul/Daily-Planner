@@ -70,6 +70,12 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun setSoundEffectsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.updatePreferences { it.copy(soundEffectsEnabled = enabled) }
+        }
+    }
+
     fun toggleModule(module: FocusModule) {
         viewModelScope.launch {
             repository.updatePreferences { prefs ->

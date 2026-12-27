@@ -59,7 +59,7 @@ fun CalendarScreen(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(DaybookTheme.colors.bgCanvas),
+            .background(androidx.compose.ui.graphics.Color.Transparent),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {

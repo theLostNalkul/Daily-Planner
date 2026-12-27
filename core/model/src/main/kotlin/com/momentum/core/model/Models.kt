@@ -180,6 +180,7 @@ data class MomentumPreferences(
     val hasCompletedOnboarding: Boolean = false,
     val enabledModules: Set<FocusModule> = FocusModule.entries.toSet(),
     val hasCompletedWalkthrough: Boolean = false,
+    val soundEffectsEnabled: Boolean = true,
     val customIconPreviewUri: String? = null,
     val remindersEnabled: Boolean = false,
     val channelWakeEnabled: Boolean = true,

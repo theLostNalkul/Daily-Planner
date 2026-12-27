@@ -51,6 +51,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.momentum.core.designsystem.audio.LocalMomentumSounds
+import com.momentum.core.designsystem.audio.MomentumSfx
 import com.momentum.core.designsystem.components.DaybookChip
 import com.momentum.core.designsystem.components.DaybookPrimaryButton
 import com.momentum.core.designsystem.components.DaybookSecondaryButton
@@ -59,6 +61,7 @@ import com.momentum.core.designsystem.components.HairlineCard
 import com.momentum.core.designsystem.components.HairlineDivider
 import com.momentum.core.designsystem.components.MicroLabel
 import com.momentum.core.designsystem.theme.DaybookTheme
+import com.momentum.core.designsystem.theme.contrastInkFor
 import com.momentum.core.domain.DateUtils
 import com.momentum.core.model.FocusModule
 import com.momentum.core.model.ThemeMode
@@ -109,6 +112,7 @@ fun SettingsScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val prefs = state.preferences
     val context = LocalContext.current
+    val sounds = LocalMomentumSounds.current
 
     var waterTargetInput by remember(prefs.waterTargetMl) { mutableStateOf(prefs.waterTargetMl.toString()) }
     var hasNotifPerm by remember { mutableStateOf(MomentumNotificationChannels.hasNotificationPermission(context)) }
@@ -186,7 +190,7 @@ fun SettingsScreen(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(DaybookTheme.colors.bgCanvas),
+            .background(androidx.compose.ui.graphics.Color.Transparent),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -464,6 +468,43 @@ fun SettingsScreen(
             }
         }
 
+        // 3.5 Sound Effects & Preview
+        item {
+            HairlineCard {
+                MicroLabel("Feedback")
+                Spacer(modifier = Modifier.height(4.dp))
+                Text("Sound effects", style = DaybookTheme.typography.sectionTitle, color = DaybookTheme.colors.inkPrimary)
+                Spacer(modifier = Modifier.height(8.dp))
+                ToggleRow(
+                    label = "Play subtle UI sounds",
+                    checked = prefs.soundEffectsEnabled,
+                    onCheckedChange = { enabled ->
+                        viewModel.setSoundEffectsEnabled(enabled)
+                        if (enabled) sounds?.play(MomentumSfx.UI_CLICK, ignoreEnabled = true)
+                    },
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Tap any pill below to preview:",
+                    style = DaybookTheme.typography.bodySmall,
+                    color = DaybookTheme.colors.inkSecondary,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    MomentumSfx.entries.forEach { sfx ->
+                        DaybookChip(
+                            label = sfx.label,
+                            selected = false,
+                            onClick = { sounds?.play(sfx, ignoreEnabled = true) },
+                        )
+                    }
+                }
+            }
+        }
+
         // 4. Local Notifications
         item {
             HairlineCard {
@@ -632,16 +673,28 @@ private fun ToggleRow(
             color = if (enabled) DaybookTheme.colors.inkPrimary else DaybookTheme.colors.inkMuted,
             modifier = Modifier.weight(1f),
         )
+        val accent = DaybookTheme.colors.accentSignal
+        val sounds = LocalMomentumSounds.current
         Switch(
             checked = checked,
             enabled = enabled,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = { next ->
+                sounds?.play(MomentumSfx.UI_CLICK, volume = 0.55f)
+                onCheckedChange(next)
+            },
             colors = SwitchDefaults.colors(
-                checkedThumbColor = DaybookTheme.colors.inkOnAccent,
-                checkedTrackColor = DaybookTheme.colors.accentSage,
+                checkedThumbColor = contrastInkFor(accent),
+                checkedTrackColor = accent,
+                checkedBorderColor = accent,
                 uncheckedThumbColor = DaybookTheme.colors.inkMuted,
                 uncheckedTrackColor = DaybookTheme.colors.bgSurface2,
                 uncheckedBorderColor = DaybookTheme.colors.borderHairline,
+                disabledCheckedThumbColor = contrastInkFor(accent).copy(alpha = 0.65f),
+                disabledCheckedTrackColor = accent.copy(alpha = 0.30f),
+                disabledCheckedBorderColor = accent.copy(alpha = 0.25f),
+                disabledUncheckedThumbColor = DaybookTheme.colors.inkMuted.copy(alpha = 0.45f),
+                disabledUncheckedTrackColor = DaybookTheme.colors.bgSurface1,
+                disabledUncheckedBorderColor = DaybookTheme.colors.borderHairline.copy(alpha = 0.55f),
             ),
         )
     }
