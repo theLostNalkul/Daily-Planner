@@ -60,6 +60,7 @@ import com.momentum.core.designsystem.components.HairlineDivider
 import com.momentum.core.designsystem.components.MicroLabel
 import com.momentum.core.designsystem.theme.DaybookTheme
 import com.momentum.core.domain.DateUtils
+import com.momentum.core.model.FocusModule
 import com.momentum.core.model.ThemeMode
 import com.momentum.core.notifications.MomentumNotificationChannels
 import java.time.LocalTime
@@ -101,6 +102,7 @@ private val faqItems = listOf(
 @Composable
 fun SettingsScreen(
     onReplayWalkthrough: () -> Unit = {},
+    onCustomizeFocus: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
@@ -185,9 +187,43 @@ fun SettingsScreen(
         modifier = modifier
             .fillMaxSize()
             .background(DaybookTheme.colors.bgCanvas),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        // 0. Your Workspace (enabled modules)
+        item {
+            HairlineCard {
+                MicroLabel("Personalization")
+                Spacer(modifier = Modifier.height(4.dp))
+                Text("Your workspace", style = DaybookTheme.typography.sectionTitle, color = DaybookTheme.colors.inkPrimary)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Choose which areas appear in your tabs and Today view. Hidden data stays safely saved.",
+                    style = DaybookTheme.typography.bodySmall,
+                    color = DaybookTheme.colors.inkSecondary,
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FocusModule.entries.forEach { mod ->
+                        DaybookChip(
+                            label = mod.label,
+                            selected = mod in prefs.enabledModules,
+                            onClick = { viewModel.toggleModule(mod) },
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                DaybookSecondaryButton(
+                    text = "Open first-run goal picker",
+                    onClick = onCustomizeFocus,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+
         // 1. Preferences
         item {
             HairlineCard {
@@ -249,7 +285,7 @@ fun SettingsScreen(
             HairlineCard {
                 MicroLabel("Appearance")
                 Spacer(modifier = Modifier.height(6.dp))
-                Text("Daybook polarity", style = DaybookTheme.typography.sectionTitle, color = DaybookTheme.colors.inkPrimary)
+                Text("Theme", style = DaybookTheme.typography.sectionTitle, color = DaybookTheme.colors.inkPrimary)
                 Spacer(modifier = Modifier.height(12.dp))
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -259,7 +295,7 @@ fun SettingsScreen(
                         ThemeMode.SYSTEM to "System",
                         ThemeMode.LIGHT to "Light",
                         ThemeMode.DARK to "Dark",
-                        ThemeMode.DARK_NIGHT to "Dark Night",
+                        ThemeMode.DARK_NIGHT to "OLED Black",
                     ).forEach { (mode, label) ->
                         DaybookChip(
                             label = label,

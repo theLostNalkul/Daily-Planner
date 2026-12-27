@@ -9,6 +9,7 @@ import com.momentum.core.domain.RecurrenceEngine
 import com.momentum.core.model.AcademicMetrics
 import com.momentum.core.model.DailyProductivityBreakdown
 import com.momentum.core.model.DeadlineFeedItem
+import com.momentum.core.model.FocusModule
 import com.momentum.core.model.TaskInstance
 import com.momentum.core.model.TaskStatus
 import com.momentum.core.model.WeekPoint
@@ -26,8 +27,13 @@ import javax.inject.Inject
 data class DashboardUiState(
     val todayLabel: String = "",
     val greeting: String = "",
+    val enabledModules: Set<FocusModule> = FocusModule.entries.toSet(),
     val productivity: DailyProductivityBreakdown? = null,
+    val wakeDoneToday: Boolean = false,
+    val exerciseDoneToday: Boolean = false,
+    val brushingDoneToday: Boolean = false,
     val studyMinutesToday: Int = 0,
+    val workoutMinutesToday: Int = 0,
     val habitConsistencyPct: Double = 0.0,
     val academicMetrics: AcademicMetrics? = null,
     val weeklyTrendPoints: List<WeekPoint> = emptyList(),
@@ -120,8 +126,13 @@ class DashboardViewModel @Inject constructor(
         DashboardUiState(
             todayLabel = DateUtils.formatFullHeader(today),
             greeting = DateUtils.greetingForHour(LocalTime.now().hour),
+            enabledModules = prefs.enabledModules,
             productivity = productivity,
+            wakeDoneToday = todayLog?.wakeCompleted == true,
+            exerciseDoneToday = todayLog?.exerciseCompleted == true,
+            brushingDoneToday = todayLog?.brushingCompleted == true,
             studyMinutesToday = todayLog?.studyMinutes ?: 0,
+            workoutMinutesToday = todayLog?.workoutMinutes ?: 0,
             habitConsistencyPct = report.habitConsistencyPct,
             academicMetrics = report.currentAcademicMetrics,
             weeklyTrendPoints = report.trend8Weeks,
@@ -147,6 +158,30 @@ class DashboardViewModel @Inject constructor(
         viewModelScope.launch {
             val next = if (instance.isCompleted) TaskStatus.TODO else TaskStatus.COMPLETED
             repository.setTaskOccurrenceStatus(instance.task.id, instance.occurrenceDate, next)
+        }
+    }
+
+    fun quickAddWater(amountMl: Int = 250) {
+        viewModelScope.launch {
+            repository.addWaterEntry(DateUtils.todayIso(), amountMl)
+        }
+    }
+
+    fun toggleWakeToday() {
+        viewModelScope.launch {
+            repository.updateDailyLog(DateUtils.todayIso()) { it.copy(wakeCompleted = !it.wakeCompleted) }
+        }
+    }
+
+    fun toggleExerciseToday() {
+        viewModelScope.launch {
+            repository.updateDailyLog(DateUtils.todayIso()) { it.copy(exerciseCompleted = !it.exerciseCompleted) }
+        }
+    }
+
+    fun toggleBrushingToday() {
+        viewModelScope.launch {
+            repository.updateDailyLog(DateUtils.todayIso()) { it.copy(brushingCompleted = !it.brushingCompleted) }
         }
     }
 }

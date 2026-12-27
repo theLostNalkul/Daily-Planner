@@ -177,6 +177,8 @@ data class MomentumPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val customAccentHex: String? = null,
     val autoApplyStreakFreeze: Boolean = true,
+    val hasCompletedOnboarding: Boolean = false,
+    val enabledModules: Set<FocusModule> = FocusModule.entries.toSet(),
     val hasCompletedWalkthrough: Boolean = false,
     val customIconPreviewUri: String? = null,
     val remindersEnabled: Boolean = false,

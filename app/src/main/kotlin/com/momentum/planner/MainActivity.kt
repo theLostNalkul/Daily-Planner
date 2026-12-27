@@ -4,12 +4,16 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,6 +34,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BarChart
@@ -37,34 +42,52 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DarkMode
-import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -79,8 +102,10 @@ import com.momentum.core.designsystem.components.DaybookTextField
 import com.momentum.core.designsystem.components.HairlineCard
 import com.momentum.core.designsystem.components.HairlineDivider
 import com.momentum.core.designsystem.components.MicroLabel
+import com.momentum.core.designsystem.components.frostedGlass
 import com.momentum.core.designsystem.theme.DaybookTheme
 import com.momentum.core.designsystem.theme.MomentumTheme
+import com.momentum.core.model.FocusModule
 import com.momentum.core.model.SearchResultType
 import com.momentum.core.model.ThemeMode
 import com.momentum.feature.academics.AcademicsScreen
@@ -116,14 +141,30 @@ private data class NavTab(
 )
 
 private val allTabs = listOf(
-    NavTab(MomentumRoute.Dashboard, "Dashboard", "Dashboard", "Momentum", Icons.Outlined.Dashboard, true),
+    NavTab(MomentumRoute.Dashboard, "Dashboard", "Today", "Today", Icons.Outlined.Home, true),
     NavTab(MomentumRoute.Tasks, "Tasks", "Tasks", "Tasks", Icons.Outlined.CheckBox, true),
-    NavTab(MomentumRoute.Academics, "Academics", "Academics", "Academics", Icons.Outlined.MenuBook, true),
+    NavTab(MomentumRoute.Academics, "Academics", "Study", "Academics", Icons.Outlined.MenuBook, true),
     NavTab(MomentumRoute.Health, "Health", "Health", "Health & Habits", Icons.Outlined.FavoriteBorder, true),
     NavTab(MomentumRoute.Calendar, "Calendar", "Calendar", "Calendar", Icons.Outlined.CalendarMonth, true),
-    NavTab(MomentumRoute.Reports, "Reports", "Reports", "Weekly Reports", Icons.Outlined.BarChart, false),
+    NavTab(MomentumRoute.Reports, "Reports", "Reports", "Reports", Icons.Outlined.BarChart, false),
     NavTab(MomentumRoute.Settings, "Settings", "Settings", "Settings", Icons.Outlined.Settings, false),
 )
+
+private fun visibleBottomTabs(enabledModules: Set<FocusModule>): List<NavTab> {
+    val healthActive = FocusModule.HABITS in enabledModules ||
+        FocusModule.HYDRATION in enabledModules ||
+        FocusModule.WORKOUTS in enabledModules
+    return allTabs.filter { tab ->
+        when (tab.route) {
+            MomentumRoute.Dashboard -> true
+            MomentumRoute.Tasks -> FocusModule.TASKS in enabledModules
+            MomentumRoute.Academics -> FocusModule.ACADEMICS in enabledModules
+            MomentumRoute.Health -> healthActive
+            MomentumRoute.Calendar -> FocusModule.CALENDAR in enabledModules
+            else -> false
+        }
+    }
+}
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -146,18 +187,36 @@ class MainActivity : ComponentActivity() {
                 isDarkNight = isDarkNight,
                 customAccentHex = shellState.preferences.customAccentHex,
             ) {
-                MomentumAppRoot(
-                    state = shellState,
-                    isDark = useDark,
-                    onToggleTheme = { shellViewModel.toggleTheme(useDark) },
-                    onSearch = shellViewModel::search,
-                    onClearSearch = shellViewModel::clearSearch,
-                    onSaveQuickTask = shellViewModel::saveQuickTask,
-                    onSaveQuickSubject = shellViewModel::saveQuickSubject,
-                    onSaveQuickEvent = shellViewModel::saveQuickEvent,
-                    onCompleteWalkthrough = shellViewModel::completeWalkthrough,
-                    onReplayWalkthrough = shellViewModel::replayWalkthrough,
-                )
+                when {
+                    !shellState.isLoaded -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(DaybookTheme.colors.bgCanvas),
+                        )
+                    }
+                    !shellState.preferences.hasCompletedOnboarding -> {
+                        OnboardingScreen(
+                            initialSelection = shellState.preferences.enabledModules,
+                            onContinue = shellViewModel::completeOnboarding,
+                        )
+                    }
+                    else -> {
+                        MomentumAppRoot(
+                            state = shellState,
+                            isDark = useDark,
+                            onToggleTheme = { shellViewModel.toggleTheme(useDark) },
+                            onSearch = shellViewModel::search,
+                            onClearSearch = shellViewModel::clearSearch,
+                            onSaveQuickTask = shellViewModel::saveQuickTask,
+                            onSaveQuickSubject = shellViewModel::saveQuickSubject,
+                            onSaveQuickEvent = shellViewModel::saveQuickEvent,
+                            onCompleteWalkthrough = shellViewModel::completeWalkthrough,
+                            onReplayWalkthrough = shellViewModel::replayWalkthrough,
+                            onReplayOnboarding = shellViewModel::replayOnboarding,
+                        )
+                    }
+                }
             }
         }
     }
@@ -175,11 +234,16 @@ private fun MomentumAppRoot(
     onSaveQuickEvent: (com.momentum.core.model.CalendarEventItem) -> Unit,
     onCompleteWalkthrough: () -> Unit,
     onReplayWalkthrough: () -> Unit,
+    onReplayOnboarding: () -> Unit,
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRouteStr = backStackEntry?.destination?.route.orEmpty()
     val activeTab = allTabs.firstOrNull { currentRouteStr.endsWith(it.routeKey) } ?: allTabs.first()
+    val bottomTabs = remember(state.preferences.enabledModules) {
+        visibleBottomTabs(state.preferences.enabledModules)
+    }
+    val spotlightRegistry = remember { SpotlightRegistry() }
 
     var showSearch by remember { mutableStateOf(false) }
     var showNotifications by remember { mutableStateOf(false) }
@@ -195,158 +259,172 @@ private fun MomentumAppRoot(
         }
     }
 
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(DaybookTheme.colors.bgCanvas),
-    ) {
-        val useRail = maxWidth >= 600.dp
+    CompositionLocalProvider(LocalSpotlightRegistry provides spotlightRegistry) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(DaybookTheme.colors.bgCanvas),
+        ) {
+            val useRail = maxWidth >= 600.dp
+            val railTabs = remember(state.preferences.enabledModules) {
+                bottomTabs + allTabs.filter { !it.isCoreBottomTab }
+            }
 
-        Row(modifier = Modifier.fillMaxSize()) {
-            if (useRail) {
-                NavigationRail(
-                    containerColor = DaybookTheme.colors.bgSurface1,
-                    contentColor = DaybookTheme.colors.inkPrimary,
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .statusBarsPadding()
-                        .navigationBarsPadding(),
-                ) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    allTabs.forEach { tab ->
-                        val selected = activeTab.routeKey == tab.routeKey
-                        NavigationRailItem(
-                            selected = selected,
-                            onClick = { navigateTo(tab.route) },
-                            icon = { Icon(tab.icon, contentDescription = tab.label) },
-                            label = { Text(tab.label, style = DaybookTheme.typography.navLabel, maxLines = 1) },
-                            colors = NavigationRailItemDefaults.colors(
-                                selectedIconColor = DaybookTheme.colors.accentSignal,
-                                selectedTextColor = DaybookTheme.colors.inkPrimary,
-                                unselectedIconColor = DaybookTheme.colors.inkMuted,
-                                unselectedTextColor = DaybookTheme.colors.inkMuted,
-                                indicatorColor = DaybookTheme.colors.accentSignal.copy(alpha = 0.12f),
-                            ),
+            Row(modifier = Modifier.fillMaxSize()) {
+                if (useRail) {
+                    NavigationRail(
+                        containerColor = DaybookTheme.colors.bgSurface1,
+                        contentColor = DaybookTheme.colors.inkPrimary,
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .statusBarsPadding()
+                            .navigationBarsPadding(),
+                    ) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        railTabs.forEach { tab ->
+                            val selected = activeTab.routeKey == tab.routeKey
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = { navigateTo(tab.route) },
+                                icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                label = { Text(tab.label, style = DaybookTheme.typography.navLabel, maxLines = 1) },
+                                colors = NavigationRailItemDefaults.colors(
+                                    selectedIconColor = DaybookTheme.colors.accentSignal,
+                                    selectedTextColor = DaybookTheme.colors.inkPrimary,
+                                    unselectedIconColor = DaybookTheme.colors.inkMuted,
+                                    unselectedTextColor = DaybookTheme.colors.inkMuted,
+                                    indicatorColor = DaybookTheme.colors.accentSignal.copy(alpha = 0.14f),
+                                ),
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .fillMaxHeight()
+                            .background(DaybookTheme.colors.borderHairline),
+                    )
+                }
+
+                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        MomentumTopBar(
+                            dateLabel = state.todayLabel,
+                            title = activeTab.title,
+                            isDark = isDark,
+                            showOverflowItems = !useRail,
+                            hasUnread = state.hasActiveIndicator,
+                            onOpenSearch = { showSearch = true },
+                            onOpenNotifications = { showNotifications = true },
+                            onToggleTheme = onToggleTheme,
+                            onOpenReports = { navigateTo(MomentumRoute.Reports) },
+                            onOpenSettings = { navigateTo(MomentumRoute.Settings) },
+                            onCustomizeFocus = onReplayOnboarding,
+                        )
+
+                        NavHost(
+                            navController = navController,
+                            startDestination = MomentumRoute.Dashboard,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                        ) {
+                            composable<MomentumRoute.Dashboard> {
+                                DashboardScreen(
+                                    onOpenTasks = { navigateTo(MomentumRoute.Tasks) },
+                                    onOpenAcademics = { navigateTo(MomentumRoute.Academics) },
+                                    onOpenHealth = { navigateTo(MomentumRoute.Health) },
+                                    onOpenCalendar = { navigateTo(MomentumRoute.Calendar) },
+                                    onOpenReports = { navigateTo(MomentumRoute.Reports) },
+                                    onQuickAddTask = { showQuickTask = true },
+                                    onQuickAddSubject = { showQuickSubject = true },
+                                    onQuickAddEvent = { showQuickEvent = true },
+                                )
+                            }
+                            composable<MomentumRoute.Tasks> { TasksScreen() }
+                            composable<MomentumRoute.Academics> { AcademicsScreen() }
+                            composable<MomentumRoute.Health> { HealthHabitsScreen() }
+                            composable<MomentumRoute.Calendar> { CalendarScreen() }
+                            composable<MomentumRoute.Reports> { WeeklyReportsScreen() }
+                            composable<MomentumRoute.Settings> {
+                                SettingsScreen(
+                                    onReplayWalkthrough = onReplayWalkthrough,
+                                    onCustomizeFocus = onReplayOnboarding,
+                                )
+                            }
+                        }
+                    }
+
+                    // Floating Frosted Glass Bottom Navigation Bar
+                    if (!useRail && bottomTabs.size > 1) {
+                        FloatingGlassBottomBar(
+                            tabs = bottomTabs,
+                            activeRouteKey = activeTab.routeKey,
+                            onSelect = { navigateTo(it.route) },
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                         )
                     }
                 }
-                Box(
-                    modifier = Modifier
-                        .width(1.dp)
-                        .fillMaxHeight()
-                        .background(DaybookTheme.colors.borderHairline),
+            }
+
+            // Full-screen Global Search Overlay
+            if (showSearch) {
+                GlobalSearchOverlay(
+                    results = state.searchResults,
+                    onQueryChange = onSearch,
+                    onDismiss = {
+                        onClearSearch()
+                        showSearch = false
+                    },
+                    onSelectResult = { res ->
+                        when (res.type) {
+                            SearchResultType.TASK -> navigateTo(MomentumRoute.Tasks)
+                            SearchResultType.SUBJECT, SearchResultType.ASSIGNMENT -> navigateTo(MomentumRoute.Academics)
+                            SearchResultType.EVENT -> navigateTo(MomentumRoute.Calendar)
+                            SearchResultType.DAILY_LOG -> navigateTo(MomentumRoute.Health)
+                        }
+                        onClearSearch()
+                        showSearch = false
+                    },
                 )
             }
 
-            Scaffold(
-                containerColor = DaybookTheme.colors.bgCanvas,
-                topBar = {
-                    MomentumTopBar(
-                        dateLabel = state.todayLabel,
-                        title = activeTab.title,
-                        isDark = isDark,
-                        showSecondaryNavActions = !useRail,
-                        hasUnread = state.hasActiveIndicator,
-                        onOpenSearch = { showSearch = true },
-                        onOpenNotifications = { showNotifications = true },
-                        onToggleTheme = onToggleTheme,
-                        onOpenReports = { navigateTo(MomentumRoute.Reports) },
-                        onOpenSettings = { navigateTo(MomentumRoute.Settings) },
-                    )
-                },
-                bottomBar = {
-                    if (!useRail) {
-                        MomentumBottomBar(
-                            tabs = allTabs.filter { it.isCoreBottomTab },
-                            activeRouteKey = activeTab.routeKey,
-                            onSelect = { navigateTo(it.route) },
-                        )
-                    }
-                },
-            ) { innerPadding ->
-                NavHost(
-                    navController = navController,
-                    startDestination = MomentumRoute.Dashboard,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding),
-                ) {
-                    composable<MomentumRoute.Dashboard> {
-                        DashboardScreen(
-                            onOpenTasks = { navigateTo(MomentumRoute.Tasks) },
-                            onOpenAcademics = { navigateTo(MomentumRoute.Academics) },
-                            onOpenHealth = { navigateTo(MomentumRoute.Health) },
-                            onOpenCalendar = { navigateTo(MomentumRoute.Calendar) },
-                            onOpenReports = { navigateTo(MomentumRoute.Reports) },
-                            onQuickAddTask = { showQuickTask = true },
-                            onQuickAddSubject = { showQuickSubject = true },
-                            onQuickAddEvent = { showQuickEvent = true },
-                        )
-                    }
-                    composable<MomentumRoute.Tasks> { TasksScreen() }
-                    composable<MomentumRoute.Academics> { AcademicsScreen() }
-                    composable<MomentumRoute.Health> { HealthHabitsScreen() }
-                    composable<MomentumRoute.Calendar> { CalendarScreen() }
-                    composable<MomentumRoute.Reports> { WeeklyReportsScreen() }
-                    composable<MomentumRoute.Settings> {
-                        SettingsScreen(onReplayWalkthrough = onReplayWalkthrough)
-                    }
-                }
+            // Notifications & Reminders Sheet
+            if (showNotifications) {
+                RemindersSheet(
+                    reminders = state.activeReminders,
+                    remindersEnabled = state.preferences.remindersEnabled,
+                    onOpenSettings = {
+                        showNotifications = false
+                        navigateTo(MomentumRoute.Settings)
+                    },
+                    onDismiss = { showNotifications = false },
+                )
+            }
+
+            // Global Quick-Add Sheets
+            if (showQuickTask) {
+                TaskEditorSheet(onDismiss = { showQuickTask = false }, onSave = onSaveQuickTask)
+            }
+            if (showQuickSubject) {
+                SubjectEditorSheet(onDismiss = { showQuickSubject = false }, onSave = onSaveQuickSubject)
+            }
+            if (showQuickEvent) {
+                EventEditorSheet(onDismiss = { showQuickEvent = false }, onSave = onSaveQuickEvent)
+            }
+
+            // Real cutout + curved-arrow spotlight walkthrough
+            if (!state.preferences.hasCompletedWalkthrough) {
+                WalkthroughOverlay(
+                    enabledModules = state.preferences.enabledModules,
+                    onNavigateTo = { navigateTo(it) },
+                    onFinish = onCompleteWalkthrough,
+                )
             }
         }
-    }
-
-    // Full-screen Global Search Overlay
-    if (showSearch) {
-        GlobalSearchOverlay(
-            results = state.searchResults,
-            onQueryChange = onSearch,
-            onDismiss = {
-                onClearSearch()
-                showSearch = false
-            },
-            onSelectResult = { res ->
-                when (res.type) {
-                    SearchResultType.TASK -> navigateTo(MomentumRoute.Tasks)
-                    SearchResultType.SUBJECT, SearchResultType.ASSIGNMENT -> navigateTo(MomentumRoute.Academics)
-                    SearchResultType.EVENT -> navigateTo(MomentumRoute.Calendar)
-                    SearchResultType.DAILY_LOG -> navigateTo(MomentumRoute.Health)
-                }
-                onClearSearch()
-                showSearch = false
-            },
-        )
-    }
-
-    // Notifications & Reminders Sheet
-    if (showNotifications) {
-        RemindersSheet(
-            reminders = state.activeReminders,
-            remindersEnabled = state.preferences.remindersEnabled,
-            onOpenSettings = {
-                showNotifications = false
-                navigateTo(MomentumRoute.Settings)
-            },
-            onDismiss = { showNotifications = false },
-        )
-    }
-
-    // Global Quick-Add Sheets
-    if (showQuickTask) {
-        TaskEditorSheet(onDismiss = { showQuickTask = false }, onSave = onSaveQuickTask)
-    }
-    if (showQuickSubject) {
-        SubjectEditorSheet(onDismiss = { showQuickSubject = false }, onSave = onSaveQuickSubject)
-    }
-    if (showQuickEvent) {
-        EventEditorSheet(onDismiss = { showQuickEvent = false }, onSave = onSaveQuickEvent)
-    }
-
-    if (!state.preferences.hasCompletedWalkthrough) {
-        WalkthroughOverlay(
-            onNavigateTo = { navigateTo(it) },
-            onFinish = onCompleteWalkthrough,
-        )
     }
 }
 
@@ -355,14 +433,17 @@ private fun MomentumTopBar(
     dateLabel: String,
     title: String,
     isDark: Boolean,
-    showSecondaryNavActions: Boolean,
+    showOverflowItems: Boolean,
     hasUnread: Boolean,
     onOpenSearch: () -> Unit,
     onOpenNotifications: () -> Unit,
     onToggleTheme: () -> Unit,
     onOpenReports: () -> Unit,
     onOpenSettings: () -> Unit,
+    onCustomizeFocus: () -> Unit,
 ) {
+    var menuExpanded by remember { mutableStateOf(false) }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -372,14 +453,13 @@ private fun MomentumTopBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 20.dp, end = 8.dp, top = 10.dp, bottom = 8.dp),
+                .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                MicroLabel(text = dateLabel)
                 Text(
                     text = title,
                     style = DaybookTheme.typography.screenTitle,
@@ -387,135 +467,341 @@ private fun MomentumTopBar(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                Text(
+                    text = dateLabel,
+                    style = DaybookTheme.typography.microLabel,
+                    color = DaybookTheme.colors.inkMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-            IconButton(onClick = onOpenSearch) {
-                Icon(Icons.Outlined.Search, contentDescription = "Global search", tint = DaybookTheme.colors.inkPrimary)
+
+            // Strictly 3 compact icons so titles NEVER clip on any phone width
+            IconButton(
+                onClick = onOpenSearch,
+                modifier = Modifier.size(40.dp),
+            ) {
+                Icon(
+                    Icons.Outlined.Search,
+                    contentDescription = "Search",
+                    tint = DaybookTheme.colors.inkPrimary,
+                    modifier = Modifier.size(22.dp),
+                )
             }
+
             Box {
-                IconButton(onClick = onOpenNotifications) {
-                    Icon(Icons.Outlined.Notifications, contentDescription = "Reminders", tint = DaybookTheme.colors.inkPrimary)
+                IconButton(
+                    onClick = onOpenNotifications,
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Icon(
+                        Icons.Outlined.Notifications,
+                        contentDescription = "Reminders",
+                        tint = DaybookTheme.colors.inkPrimary,
+                        modifier = Modifier.size(22.dp),
+                    )
                 }
                 if (hasUnread) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(top = 11.dp, end = 11.dp)
+                            .padding(top = 9.dp, end = 9.dp)
                             .size(7.dp)
-                            .clip(RoundedCornerShape(2.dp))
+                            .clip(CircleShape)
                             .background(DaybookTheme.colors.accentSignal),
                     )
                 }
             }
-            if (showSecondaryNavActions) {
-                IconButton(onClick = onOpenReports) {
-                    Icon(Icons.Outlined.BarChart, contentDescription = "Weekly Reports", tint = DaybookTheme.colors.inkPrimary)
+
+            Box {
+                IconButton(
+                    onClick = { menuExpanded = true },
+                    modifier = Modifier
+                        .size(40.dp)
+                        .spotlightTarget("top_more"),
+                ) {
+                    Icon(
+                        Icons.Outlined.MoreVert,
+                        contentDescription = "More options",
+                        tint = DaybookTheme.colors.inkPrimary,
+                        modifier = Modifier.size(22.dp),
+                    )
                 }
-                IconButton(onClick = onOpenSettings) {
-                    Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = DaybookTheme.colors.inkPrimary)
+
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                    containerColor = DaybookTheme.colors.bgSurface1,
+                ) {
+                    if (showOverflowItems) {
+                        DropdownMenuItem(
+                            text = { Text("Weekly Reports", style = DaybookTheme.typography.body, color = DaybookTheme.colors.inkPrimary) },
+                            leadingIcon = { Icon(Icons.Outlined.BarChart, contentDescription = null, tint = DaybookTheme.colors.inkSecondary) },
+                            onClick = {
+                                menuExpanded = false
+                                onOpenReports()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Settings & Themes", style = DaybookTheme.typography.body, color = DaybookTheme.colors.inkPrimary) },
+                            leadingIcon = { Icon(Icons.Outlined.Settings, contentDescription = null, tint = DaybookTheme.colors.inkSecondary) },
+                            onClick = {
+                                menuExpanded = false
+                                onOpenSettings()
+                            },
+                        )
+                        HorizontalDivider(color = DaybookTheme.colors.borderHairline.copy(alpha = 0.6f))
+                    }
+                    DropdownMenuItem(
+                        text = { Text("Customize focus", style = DaybookTheme.typography.body, color = DaybookTheme.colors.inkPrimary) },
+                        leadingIcon = { Icon(Icons.Outlined.Tune, contentDescription = null, tint = DaybookTheme.colors.inkSecondary) },
+                        onClick = {
+                            menuExpanded = false
+                            onCustomizeFocus()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                if (isDark) "Switch to Light" else "Switch to Dark",
+                                style = DaybookTheme.typography.body,
+                                color = DaybookTheme.colors.inkPrimary,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                if (isDark) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
+                                contentDescription = null,
+                                tint = DaybookTheme.colors.inkSecondary,
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onToggleTheme()
+                        },
+                    )
                 }
-            }
-            IconButton(onClick = onToggleTheme) {
-                Icon(
-                    imageVector = if (isDark) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
-                    contentDescription = if (isDark) "Switch to Daybook Light" else "Switch to Graphite Dark",
-                    tint = DaybookTheme.colors.inkPrimary,
-                )
             }
         }
-        HairlineDivider()
     }
 }
 
 @Composable
-private fun MomentumBottomBar(
+private fun FloatingGlassBottomBar(
     tabs: List<NavTab>,
     activeRouteKey: String,
     onSelect: (NavTab) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val activeIndex = tabs.indexOfFirst { it.routeKey == activeRouteKey }.coerceAtLeast(0)
+    val pillShape = RoundedCornerShape(32.dp)
+    val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
 
-    Column(
-        modifier = Modifier
+    // Single Animatable read ONLY inside graphicsLayer (zero recomposition/relayout while scrubbing!)
+    val pillOffsetPx = remember { Animatable(0f) }
+    val pillScale = remember { Animatable(1f) }
+    var hasSnappedInitially by remember { mutableStateOf(false) }
+    var isDragging by remember { mutableStateOf(false) }
+    var dragHoverIndex by remember { mutableIntStateOf(activeIndex) }
+
+    val latestTabs by rememberUpdatedState(tabs)
+    val latestOnSelect by rememberUpdatedState(onSelect)
+    val latestActiveIndex by rememberUpdatedState(activeIndex)
+
+    BoxWithConstraints(
+        modifier = modifier
             .fillMaxWidth()
-            .background(DaybookTheme.colors.bgSurface1)
-            .navigationBarsPadding(),
+            .height(66.dp)
+            .frostedGlass(
+                shape = pillShape,
+                surfaceColor = DaybookTheme.colors.glassSurface.copy(alpha = 0.92f),
+                elevation = 18.dp,
+            )
+            .padding(horizontal = 6.dp, vertical = 6.dp),
     ) {
-        HairlineDivider()
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(64.dp),
-        ) {
-            val tabWidth = maxWidth / tabs.size.coerceAtLeast(1)
-            val restIndicatorWidth = 22.dp
-            val targetStart = tabWidth * activeIndex + (tabWidth - restIndicatorWidth) / 2
-            val targetEnd = targetStart + restIndicatorWidth
+        val tabCount = tabs.size.coerceAtLeast(1)
+        val tabWidth = maxWidth / tabCount
+        val tabWidthPx = with(density) { tabWidth.toPx() }.coerceAtLeast(1f)
+        val maxOffsetPx = ((tabCount - 1) * tabWidthPx).coerceAtLeast(0f)
 
-            // Asymmetric spring stiffness causes the bar to stretch/deform mid-transit and settle cleanly
-            val animatedStart by animateDpAsState(
-                targetValue = targetStart,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioLowBouncy,
-                    stiffness = Spring.StiffnessMediumLow,
-                ),
-                label = "tabIndicatorStart",
+        // Smoothly animate pill on tab clicks (or snap cleanly on very first layout)
+        LaunchedEffect(activeIndex, tabWidthPx) {
+            val targetPx = (activeIndex * tabWidthPx).coerceIn(0f, maxOffsetPx)
+            if (!hasSnappedInitially) {
+                pillOffsetPx.snapTo(targetPx)
+                hasSnappedInitially = true
+            } else if (!isDragging) {
+                pillOffsetPx.animateTo(
+                    targetValue = targetPx,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioLowBouncy,
+                        stiffness = Spring.StiffnessMediumLow,
+                    ),
+                )
+            }
+        }
+
+        val highlightedIndex = if (isDragging) dragHoverIndex else activeIndex
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(tabCount, tabWidthPx) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { startOffset ->
+                            val idx = (startOffset.x / tabWidthPx).toInt().coerceIn(0, latestTabs.lastIndex)
+                            dragHoverIndex = idx
+                            isDragging = true
+                            val clamped = (startOffset.x - tabWidthPx / 2f).coerceIn(0f, maxOffsetPx)
+                            scope.launch {
+                                pillOffsetPx.snapTo(clamped)
+                                pillScale.animateTo(
+                                    targetValue = 1.05f,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                                        stiffness = Spring.StiffnessMedium,
+                                    ),
+                                )
+                            }
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        },
+                        onHorizontalDrag = { change, _ ->
+                            change.consume()
+                            val x = change.position.x
+                            val clamped = (x - tabWidthPx / 2f).coerceIn(0f, maxOffsetPx)
+                            scope.launch { pillOffsetPx.snapTo(clamped) }
+                            val hovered = (x / tabWidthPx).toInt().coerceIn(0, latestTabs.lastIndex)
+                            if (hovered != dragHoverIndex) {
+                                dragHoverIndex = hovered
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                        },
+                        onDragEnd = {
+                            val targetIdx = dragHoverIndex.coerceIn(0, latestTabs.lastIndex)
+                            val targetPx = (targetIdx * tabWidthPx).coerceIn(0f, maxOffsetPx)
+                            isDragging = false
+                            scope.launch {
+                                pillScale.animateTo(
+                                    targetValue = 1f,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                                        stiffness = Spring.StiffnessMedium,
+                                    ),
+                                )
+                            }
+                            scope.launch {
+                                pillOffsetPx.animateTo(
+                                    targetValue = targetPx,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioLowBouncy,
+                                        stiffness = Spring.StiffnessMediumLow,
+                                    ),
+                                )
+                            }
+                            if (targetIdx != latestActiveIndex) {
+                                latestOnSelect(latestTabs[targetIdx])
+                            }
+                        },
+                        onDragCancel = {
+                            isDragging = false
+                            val restorePx = (latestActiveIndex * tabWidthPx).coerceIn(0f, maxOffsetPx)
+                            scope.launch {
+                                pillScale.animateTo(1f)
+                                pillOffsetPx.animateTo(
+                                    targetValue = restorePx,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioLowBouncy,
+                                        stiffness = Spring.StiffnessMediumLow,
+                                    ),
+                                )
+                            }
+                        },
+                    )
+                },
+        ) {
+            // Draw-phase-only gliding & draggable liquid frosted capsule pill
+            Box(
+                modifier = Modifier
+                    .graphicsLayer {
+                        translationX = pillOffsetPx.value
+                        scaleX = pillScale.value
+                        scaleY = pillScale.value
+                    }
+                    .width(tabWidth)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(
+                        DaybookTheme.colors.accentSignal.copy(
+                            alpha = when {
+                                isDragging && DaybookTheme.colors.isDark -> 0.28f
+                                DaybookTheme.colors.isDark -> 0.20f
+                                isDragging -> 0.20f
+                                else -> 0.13f
+                            },
+                        ),
+                    )
+                    .border(
+                        width = 1.dp,
+                        color = DaybookTheme.colors.accentSignal.copy(
+                            alpha = when {
+                                isDragging -> 0.55f
+                                DaybookTheme.colors.isDark -> 0.32f
+                                else -> 0.22f
+                            },
+                        ),
+                        shape = RoundedCornerShape(26.dp),
+                    ),
             )
-            val animatedEnd by animateDpAsState(
-                targetValue = targetEnd,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMedium,
-                ),
-                label = "tabIndicatorEnd",
-            )
-            val leftEdge = minOf(animatedStart, animatedEnd)
-            val barWidth = (maxOf(animatedStart, animatedEnd) - leftEdge).coerceAtLeast(16.dp)
 
             Row(
                 modifier = Modifier.fillMaxSize(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                tabs.forEach { tab ->
-                    val selected = activeRouteKey == tab.routeKey
-                    val color = if (selected) DaybookTheme.colors.accentSignal else DaybookTheme.colors.inkMuted
+                tabs.forEachIndexed { idx, tab ->
+                    val selected = idx == highlightedIndex
+                    val iconColor by animateColorAsState(
+                        targetValue = if (selected) DaybookTheme.colors.accentSignal else DaybookTheme.colors.inkMuted,
+                        animationSpec = tween(140),
+                        label = "tabIconColor",
+                    )
+                    val labelColor by animateColorAsState(
+                        targetValue = if (selected) DaybookTheme.colors.inkPrimary else DaybookTheme.colors.inkMuted,
+                        animationSpec = tween(140),
+                        label = "tabLabelColor",
+                    )
                     Column(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .clickable { onSelect(tab) },
+                            .spotlightTarget("nav_tab_${tab.routeKey}")
+                            .clip(RoundedCornerShape(26.dp))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = { onSelect(tab) },
+                            ),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
                         Icon(
                             imageVector = tab.icon,
                             contentDescription = tab.label,
-                            tint = color,
+                            tint = iconColor,
                             modifier = Modifier.size(21.dp),
                         )
-                        Spacer(modifier = Modifier.height(3.dp))
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = tab.label,
                             style = DaybookTheme.typography.navLabel,
-                            color = if (selected) DaybookTheme.colors.inkPrimary else DaybookTheme.colors.inkMuted,
+                            color = labelColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
                     }
                 }
             }
-
-            // Sliding & deforming active tab underline bar
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(bottom = 8.dp)
-                    .offset(x = leftEdge)
-                    .width(barWidth)
-                    .height(2.5.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(DaybookTheme.colors.accentSignal),
-            )
         }
     }
 }
@@ -544,7 +830,7 @@ private fun GlobalSearchOverlay(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "Global search",
+                    text = "Search",
                     style = DaybookTheme.typography.screenTitle,
                     color = DaybookTheme.colors.inkPrimary,
                     modifier = Modifier.weight(1f),
@@ -559,25 +845,29 @@ private fun GlobalSearchOverlay(
                     query = it
                     onQueryChange(it)
                 },
-                placeholder = "Search tasks, subjects, assignments, events, logs",
+                placeholder = "Search tasks, subjects, events, logs",
                 leading = { Icon(Icons.Outlined.Search, contentDescription = null, tint = DaybookTheme.colors.inkMuted) },
             )
             HairlineDivider()
             if (query.isBlank()) {
                 DaybookEmptyState(
-                    message = "Type to search your local workspace.",
-                    subtitle = "Queries run entirely on-device across Room tables.",
+                    message = "Type to search your planner.",
+                    subtitle = "Searches run privately on your device.",
                 )
             } else if (results.isEmpty()) {
-                DaybookEmptyState(message = "No matching records found.")
+                DaybookEmptyState(message = "No matching items found.")
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(results, key = { it.id }) { res ->
-                        HairlineCard(onClick = { onSelectResult(res) }, contentPadding = PaddingValues(12.dp)) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        HairlineCard(onClick = { onSelectResult(res) }, contentPadding = PaddingValues(14.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(res.title, style = DaybookTheme.typography.bodyMedium, color = DaybookTheme.colors.inkPrimary)
-                                    Text(res.subtitle, style = DaybookTheme.typography.monoSmall, color = DaybookTheme.colors.inkSecondary)
+                                    Text(res.subtitle, style = DaybookTheme.typography.bodySmall, color = DaybookTheme.colors.inkSecondary)
                                 }
                                 DaybookStatusBadge(text = res.type.label, accentColor = DaybookTheme.colors.accentSlate)
                             }
@@ -601,7 +891,7 @@ private fun RemindersSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = DaybookTheme.colors.bgSurface1,
-        shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp),
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
     ) {
         Column(
             modifier = Modifier
@@ -610,35 +900,35 @@ private fun RemindersSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Reminders & notifications", style = DaybookTheme.typography.editorialHeadline, color = DaybookTheme.colors.inkPrimary)
+            Text("Reminders", style = DaybookTheme.typography.editorialHeadline, color = DaybookTheme.colors.inkPrimary)
             if (!remindersEnabled) {
                 Text(
-                    "Local Android notifications are currently paused. Enable them in Settings for AlarmManager + WorkManager delivery.",
+                    "Local notifications are paused. Turn them on in Settings whenever you’re ready.",
                     style = DaybookTheme.typography.bodySmall,
                     color = DaybookTheme.colors.inkSecondary,
                 )
             }
             if (reminders.isEmpty()) {
-                DaybookEmptyState(message = "No active reminders or overdue items.")
+                DaybookEmptyState(message = "You’re all caught up.")
             } else {
                 reminders.forEach { item ->
                     HairlineCard(
                         backgroundColor = DaybookTheme.colors.bgCanvas,
-                        borderColor = if (item.isOverdue) DaybookTheme.colors.accentSignal else DaybookTheme.colors.borderHairline,
-                        contentPadding = PaddingValues(12.dp),
+                        borderColor = if (item.isOverdue) DaybookTheme.colors.accentDanger else DaybookTheme.colors.borderHairline,
+                        contentPadding = PaddingValues(14.dp),
                     ) {
                         Text(item.title, style = DaybookTheme.typography.bodyMedium, color = DaybookTheme.colors.inkPrimary)
                         Text(
                             item.subtitle,
-                            style = DaybookTheme.typography.monoSmall,
-                            color = if (item.isOverdue) DaybookTheme.colors.accentSignal else DaybookTheme.colors.inkSecondary,
+                            style = DaybookTheme.typography.bodySmall,
+                            color = if (item.isOverdue) DaybookTheme.colors.accentDanger else DaybookTheme.colors.inkSecondary,
                         )
                     }
                 }
             }
             Text(
-                text = "Configure notification channels in Settings →",
-                style = DaybookTheme.typography.monoSmall,
+                text = "Notification settings →",
+                style = DaybookTheme.typography.buttonLabel,
                 color = DaybookTheme.colors.accentSignal,
                 modifier = Modifier
                     .clickable(onClick = onOpenSettings)

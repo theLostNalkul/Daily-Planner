@@ -6,6 +6,7 @@ import com.momentum.core.data.repository.MomentumRepository
 import com.momentum.core.domain.DateUtils
 import com.momentum.core.domain.RecurrenceEngine
 import com.momentum.core.model.CalendarEventItem
+import com.momentum.core.model.FocusModule
 import com.momentum.core.model.GlobalSearchResult
 import com.momentum.core.model.MomentumPreferences
 import com.momentum.core.model.SubjectItem
@@ -30,6 +31,7 @@ data class ActiveReminderItem(
 )
 
 data class AppShellState(
+    val isLoaded: Boolean = false,
     val preferences: MomentumPreferences = MomentumPreferences(),
     val todayLabel: String = DateUtils.formatFullHeader(LocalDate.now()),
     val searchResults: List<GlobalSearchResult> = emptyList(),
@@ -94,6 +96,7 @@ class AppShellViewModel @Inject constructor(
         }
 
         AppShellState(
+            isLoaded = true,
             preferences = prefs,
             todayLabel = DateUtils.formatFullHeader(today),
             searchResults = results,
@@ -117,6 +120,29 @@ class AppShellViewModel @Inject constructor(
         viewModelScope.launch {
             val next = if (currentlyDark) ThemeMode.LIGHT else ThemeMode.DARK
             repository.updatePreferences { it.copy(themeMode = next) }
+        }
+    }
+
+    fun completeOnboarding(modules: Set<FocusModule>) {
+        viewModelScope.launch {
+            repository.updatePreferences {
+                it.copy(
+                    enabledModules = modules.ifEmpty { FocusModule.entries.toSet() },
+                    hasCompletedOnboarding = true,
+                    hasCompletedWalkthrough = false,
+                )
+            }
+        }
+    }
+
+    fun replayOnboarding() {
+        viewModelScope.launch {
+            repository.updatePreferences {
+                it.copy(
+                    hasCompletedOnboarding = false,
+                    hasCompletedWalkthrough = false,
+                )
+            }
         }
     }
 

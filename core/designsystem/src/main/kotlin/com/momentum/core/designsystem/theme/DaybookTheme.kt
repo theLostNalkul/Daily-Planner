@@ -13,11 +13,11 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.unit.dp
 
 private val DaybookShapes = Shapes(
-    extraSmall = RoundedCornerShape(2.dp),
-    small = RoundedCornerShape(4.dp),
-    medium = RoundedCornerShape(6.dp),
-    large = RoundedCornerShape(8.dp),
-    extraLarge = RoundedCornerShape(8.dp),
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(28.dp),
 )
 
 object DaybookTheme {
@@ -50,7 +50,10 @@ fun MomentumTheme(
     }
     val customAccent = parseHexColor(customAccentHex)
     val colors = if (customAccent != null) {
-        baseColors.copy(accentSignal = customAccent)
+        baseColors.copy(
+            accentSignal = customAccent,
+            inkOnAccent = contrastInkFor(customAccent),
+        )
     } else {
         baseColors
     }

@@ -33,8 +33,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -47,12 +50,48 @@ import androidx.compose.ui.unit.dp
 import com.momentum.core.designsystem.theme.DaybookTheme
 
 @Composable
+fun Modifier.frostedGlass(
+    shape: Shape,
+    surfaceColor: Color = DaybookTheme.colors.glassSurface,
+    borderColor: Color = DaybookTheme.colors.glassBorder,
+    highlightColor: Color = DaybookTheme.colors.glassHighlight,
+    elevation: Dp = 14.dp,
+): Modifier = this
+    .shadow(
+        elevation = elevation,
+        shape = shape,
+        ambientColor = Color.Black.copy(alpha = 0.25f),
+        spotColor = Color.Black.copy(alpha = 0.28f),
+    )
+    .clip(shape)
+    .background(
+        brush = Brush.verticalGradient(
+            colors = listOf(
+                surfaceColor.copy(alpha = (surfaceColor.alpha + 0.08f).coerceAtMost(0.96f)),
+                surfaceColor,
+            ),
+        ),
+    )
+    .border(
+        border = BorderStroke(
+            width = 1.dp,
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    highlightColor,
+                    borderColor,
+                ),
+            ),
+        ),
+        shape = shape,
+    )
+
+@Composable
 fun HairlineCard(
     modifier: Modifier = Modifier,
     backgroundColor: Color = DaybookTheme.colors.bgSurface1,
-    borderColor: Color = DaybookTheme.colors.borderHairline,
+    borderColor: Color = DaybookTheme.colors.borderHairline.copy(alpha = if (DaybookTheme.colors.isDark) 0.85f else 0.7f),
     borderWidth: Dp = 1.dp,
-    cornerRadius: Dp = 4.dp,
+    cornerRadius: Dp = 18.dp,
     contentPadding: PaddingValues = PaddingValues(16.dp),
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -60,8 +99,8 @@ fun HairlineCard(
     val shape = RoundedCornerShape(cornerRadius)
     val baseModifier = modifier
         .clip(shape)
-        .border(BorderStroke(borderWidth, borderColor), shape)
         .background(backgroundColor)
+        .border(BorderStroke(borderWidth, borderColor), shape)
         .let { m -> if (onClick != null) m.clickable(role = Role.Button, onClick = onClick) else m }
         .padding(contentPadding)
 
@@ -71,7 +110,7 @@ fun HairlineCard(
 @Composable
 fun HairlineDivider(
     modifier: Modifier = Modifier,
-    color: Color = DaybookTheme.colors.borderHairline,
+    color: Color = DaybookTheme.colors.borderHairline.copy(alpha = 0.65f),
 ) {
     HorizontalDivider(
         modifier = modifier,
@@ -87,7 +126,7 @@ fun MicroLabel(
     color: Color = DaybookTheme.colors.inkMuted,
 ) {
     Text(
-        text = text.uppercase(),
+        text = text,
         style = DaybookTheme.typography.microLabel,
         color = color,
         maxLines = 1,
@@ -108,7 +147,7 @@ fun EditorialSectionHeader(
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             if (microLabel != null) {
                 MicroLabel(text = microLabel)
             }
@@ -131,11 +170,11 @@ fun DaybookPrimaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    accentColor: Color = DaybookTheme.colors.inkPrimary,
-    contentColor: Color = DaybookTheme.colors.bgCanvas,
+    accentColor: Color = DaybookTheme.colors.accentSignal,
+    contentColor: Color = DaybookTheme.colors.inkOnAccent,
 ) {
     val haptic = LocalHapticFeedback.current
-    val shape = RoundedCornerShape(4.dp)
+    val shape = RoundedCornerShape(14.dp)
     val bg = if (enabled) accentColor else DaybookTheme.colors.bgSurface2
     val fg = if (enabled) contentColor else DaybookTheme.colors.inkMuted
 
@@ -148,7 +187,7 @@ fun DaybookPrimaryButton(
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 18.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -171,13 +210,13 @@ fun DaybookSecondaryButton(
     contentColor: Color = DaybookTheme.colors.inkPrimary,
     backgroundColor: Color = DaybookTheme.colors.bgSurface1,
 ) {
-    val shape = RoundedCornerShape(4.dp)
+    val shape = RoundedCornerShape(14.dp)
     Box(
         modifier = modifier
-            .heightIn(min = 48.dp)
+            .heightIn(min = 44.dp)
             .clip(shape)
-            .border(1.dp, borderColor, shape)
             .background(backgroundColor)
+            .border(1.dp, borderColor, shape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
@@ -201,26 +240,26 @@ fun DaybookChip(
     selectedAccent: Color = DaybookTheme.colors.accentSignal,
 ) {
     val bg by animateColorAsState(
-        targetValue = if (selected) DaybookTheme.colors.bgSurface2 else DaybookTheme.colors.bgCanvas,
+        targetValue = if (selected) selectedAccent.copy(alpha = 0.14f) else DaybookTheme.colors.bgSurface1,
         animationSpec = tween(140),
         label = "chipBg",
     )
     val border by animateColorAsState(
-        targetValue = if (selected) selectedAccent else DaybookTheme.colors.borderHairline,
+        targetValue = if (selected) selectedAccent.copy(alpha = 0.7f) else DaybookTheme.colors.borderHairline,
         animationSpec = tween(140),
         label = "chipBorder",
     )
-    val fg = if (selected) DaybookTheme.colors.inkPrimary else DaybookTheme.colors.inkSecondary
-    val shape = RoundedCornerShape(3.dp)
+    val fg = if (selected) selectedAccent else DaybookTheme.colors.inkSecondary
+    val shape = RoundedCornerShape(999.dp)
 
     Box(
         modifier = modifier
-            .heightIn(min = 40.dp)
+            .heightIn(min = 38.dp)
             .clip(shape)
-            .border(1.dp, border, shape)
             .background(bg)
+            .border(1.dp, border, shape)
             .clickable(role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -239,27 +278,27 @@ fun DaybookStatusBadge(
     accentColor: Color,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(2.dp)
+    val shape = RoundedCornerShape(999.dp)
     Row(
         modifier = modifier
             .clip(shape)
-            .border(1.dp, accentColor.copy(alpha = 0.55f), shape)
-            .background(accentColor.copy(alpha = 0.10f))
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .background(accentColor.copy(alpha = 0.13f))
+            .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Box(
             modifier = Modifier
-                .size(5.dp)
-                .clip(RoundedCornerShape(1.dp))
+                .size(6.dp)
+                .clip(RoundedCornerShape(999.dp))
                 .background(accentColor),
         )
         Text(
-            text = text.uppercase(),
+            text = text,
             style = DaybookTheme.typography.microLabel,
             color = accentColor,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -279,14 +318,15 @@ fun DaybookCheckBox(
         label = "checkBg",
     )
     val borderColor by animateColorAsState(
-        targetValue = if (checked) checkedColor else DaybookTheme.colors.inkMuted,
+        targetValue = if (checked) checkedColor else DaybookTheme.colors.inkMuted.copy(alpha = 0.7f),
         animationSpec = tween(140),
         label = "checkBorder",
     )
+    val checkShape = RoundedCornerShape(8.dp)
 
     Box(
         modifier = modifier
-            .size(48.dp)
+            .size(44.dp)
             .semantics { this.contentDescription = contentDescription }
             .clickable(role = Role.Checkbox) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -296,9 +336,9 @@ fun DaybookCheckBox(
     ) {
         Box(
             modifier = Modifier
-                .size(22.dp)
-                .clip(RoundedCornerShape(3.dp))
-                .border(1.5.dp, borderColor, RoundedCornerShape(3.dp))
+                .size(24.dp)
+                .clip(checkShape)
+                .border(1.75.dp, borderColor, checkShape)
                 .background(bg),
             contentAlignment = Alignment.Center,
         ) {
@@ -319,22 +359,23 @@ fun DaybookHairlineProgressBar(
     progress: Float,
     modifier: Modifier = Modifier,
     fillColor: Color = DaybookTheme.colors.accentSage,
-    trackColor: Color = DaybookTheme.colors.borderHairline,
-    height: Dp = 4.dp,
+    trackColor: Color = DaybookTheme.colors.bgSurface2,
+    height: Dp = 8.dp,
 ) {
     val clamped = progress.coerceIn(0f, 1f)
+    val shape = RoundedCornerShape(999.dp)
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
-            .clip(RoundedCornerShape(1.dp))
+            .clip(shape)
             .background(trackColor),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth(clamped)
                 .height(height)
-                .clip(RoundedCornerShape(1.dp))
+                .clip(shape)
                 .background(fillColor),
         )
     }
@@ -353,15 +394,15 @@ fun DaybookTextField(
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    val shape = RoundedCornerShape(4.dp)
+    val shape = RoundedCornerShape(14.dp)
     Row(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clip(shape)
+            .background(DaybookTheme.colors.bgSurface2.copy(alpha = 0.72f))
             .border(1.dp, DaybookTheme.colors.borderHairline, shape)
-            .background(DaybookTheme.colors.bgSurface2.copy(alpha = 0.55f))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = if (singleLine) Alignment.CenterVertically else Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -417,9 +458,9 @@ fun DaybookEmptyState(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = DaybookTheme.colors.bgSurface1.copy(alpha = 0.6f),
-        shape = RoundedCornerShape(4.dp),
-        border = BorderStroke(1.dp, DaybookTheme.colors.borderHairline),
+        color = DaybookTheme.colors.bgSurface1.copy(alpha = 0.65f),
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, DaybookTheme.colors.borderHairline.copy(alpha = 0.7f)),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp),

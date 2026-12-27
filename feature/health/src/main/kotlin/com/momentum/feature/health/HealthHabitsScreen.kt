@@ -1,6 +1,8 @@
 package com.momentum.feature.health
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,9 +17,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AcUnit
+import androidx.compose.material.icons.outlined.Bedtime
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.ChevronLeft
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DirectionsRun
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material.icons.outlined.WaterDrop
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -28,12 +43,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.momentum.core.designsystem.components.BarChartPoint
-import com.momentum.core.designsystem.components.DaybookCheckBox
 import com.momentum.core.designsystem.components.DaybookChip
 import com.momentum.core.designsystem.components.DaybookEmptyState
 import com.momentum.core.designsystem.components.DaybookHairlineProgressBar
@@ -50,7 +68,8 @@ import com.momentum.core.designsystem.components.HydrationBarChart
 import com.momentum.core.designsystem.components.MicroLabel
 import com.momentum.core.designsystem.theme.DaybookTheme
 import com.momentum.core.domain.DateUtils
-import java.util.Locale
+import com.momentum.core.model.FocusModule
+import kotlin.math.roundToInt
 
 @Composable
 fun HealthHabitsScreen(
@@ -59,9 +78,19 @@ fun HealthHabitsScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val log = state.selectedLog
+    val enabled = state.preferences.enabledModules
+    val showHabits = FocusModule.HABITS in enabled
+    val showHydration = FocusModule.HYDRATION in enabled
+    val showWorkouts = FocusModule.WORKOUTS in enabled
+
     val isWaterDone = state.selectedDayWaterMl >= state.preferences.waterTargetMl || log.waterCompletedManual
+    val isToday = state.selectedDate == DateUtils.todayIso()
+    val dateLabel = if (isToday) "Today" else DateUtils.formatShortMonthDay(DateUtils.parseDate(state.selectedDate))
+
     var customWater by remember { mutableStateOf("") }
+    var showCustomWater by remember { mutableStateOf(false) }
     var showFreezeConfirm by remember { mutableStateOf(false) }
+    var showHistory by remember { mutableStateOf(false) }
     var studyInput by remember(state.selectedDate, log.studyMinutes) {
         mutableStateOf(if (log.studyMinutes > 0) log.studyMinutes.toString() else "")
     }
@@ -70,20 +99,20 @@ fun HealthHabitsScreen(
     }
 
     if (showFreezeConfirm) {
-        androidx.compose.material3.AlertDialog(
+        AlertDialog(
             onDismissRequest = { showFreezeConfirm = false },
             containerColor = DaybookTheme.colors.bgSurface1,
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(6.dp),
+            shape = RoundedCornerShape(22.dp),
             title = {
                 Text(
-                    text = "Use streak freeze?",
+                    text = "Use a streak freeze?",
                     style = DaybookTheme.typography.sectionTitle,
                     color = DaybookTheme.colors.inkPrimary,
                 )
             },
             text = {
                 Text(
-                    text = "This will consume 1 freeze (${state.streaks.availableFreezes} available) to protect your Wake, Exercise, and Brushing streaks for ${state.selectedDate}.",
+                    text = "Spend 1 freeze (${state.streaks.availableFreezes} left) to protect your streaks for $dateLabel without breaking your run.",
                     style = DaybookTheme.typography.bodySmall,
                     color = DaybookTheme.colors.inkSecondary,
                 )
@@ -111,183 +140,265 @@ fun HealthHabitsScreen(
         modifier = modifier
             .fillMaxSize()
             .background(DaybookTheme.colors.bgCanvas),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 112.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // Header + Use freeze (N)
+        // Compact date switcher + sleek freeze pill
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "Build a rhythm you can keep.",
-                    style = DaybookTheme.typography.editorialHeadline,
-                    color = DaybookTheme.colors.inkPrimary,
-                )
-                Text(
-                    text = "All historical records remain available in this workspace.",
-                    style = DaybookTheme.typography.bodySmall,
-                    color = DaybookTheme.colors.inkSecondary,
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(DaybookTheme.colors.bgSurface1)
+                        .border(1.dp, DaybookTheme.colors.borderHairline, RoundedCornerShape(999.dp)),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        DaybookStatusBadge(
-                            text = state.selectedDate,
-                            accentColor = DaybookTheme.colors.accentSlate,
+                    IconButton(
+                        onClick = { viewModel.shiftDate(-1) },
+                        modifier = Modifier.size(36.dp),
+                    ) {
+                        Icon(
+                            Icons.Outlined.ChevronLeft,
+                            contentDescription = "Previous day",
+                            tint = DaybookTheme.colors.inkPrimary,
+                            modifier = Modifier.size(18.dp),
                         )
-                        if (state.selectedDate != DateUtils.todayIso()) {
-                            Text(
-                                text = "Jump to today",
-                                style = DaybookTheme.typography.monoSmall,
-                                color = DaybookTheme.colors.accentSignal,
-                                modifier = Modifier.clickable { viewModel.selectDate(DateUtils.todayIso()) },
-                            )
-                        }
                     }
-                    DaybookSecondaryButton(
-                        text = "Use freeze (${state.streaks.availableFreezes})",
-                        enabled = state.streaks.availableFreezes > 0 && !log.freezeUsed,
-                        onClick = { showFreezeConfirm = true },
-                        borderColor = DaybookTheme.colors.accentSlate,
-                        contentColor = DaybookTheme.colors.accentSlate,
-                    )
-                }
-                state.statusMessage?.let { msg ->
                     Text(
-                        text = msg,
+                        text = dateLabel,
                         style = DaybookTheme.typography.monoSmall,
-                        color = DaybookTheme.colors.accentSlate,
+                        color = DaybookTheme.colors.inkPrimary,
+                        modifier = Modifier
+                            .clickable { viewModel.selectDate(DateUtils.todayIso()) }
+                            .padding(horizontal = 6.dp),
                     )
-                }
-            }
-        }
-
-        // 2x2 Core Daily Habit Cards
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    HabitCard(
-                        title = "Wake-up",
-                        subtitle = "Target ${state.preferences.wakeTarget}",
-                        completed = log.wakeCompleted,
-                        onToggle = viewModel::toggleWake,
-                        modifier = Modifier.weight(1f),
-                    )
-                    HabitCard(
-                        title = "Exercise",
-                        subtitle = if (log.workoutMinutes > 0) "${log.workoutMinutes} min logged" else "Log activity",
-                        completed = log.exerciseCompleted,
-                        onToggle = viewModel::toggleExercise,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    HabitCard(
-                        title = "Night brushing",
-                        subtitle = "Bedtime ${state.preferences.bedtimeTarget}",
-                        completed = log.brushingCompleted,
-                        onToggle = viewModel::toggleBrushing,
-                        modifier = Modifier.weight(1f),
-                    )
-                    HabitCard(
-                        title = "Water",
-                        subtitle = "${state.selectedDayWaterMl} / ${state.preferences.waterTargetMl} ml",
-                        completed = isWaterDone,
-                        onToggle = viewModel::toggleWaterManual,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-        }
-
-        // Hydration Section
-        item {
-            HairlineCard {
-                MicroLabel("Daily consumption")
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom,
-                ) {
-                    Column {
-                        Text(
-                            text = "${state.selectedDayWaterMl} ml",
-                            style = DaybookTheme.typography.kpiHero,
-                            color = DaybookTheme.colors.inkPrimary,
-                        )
-                        Text(
-                            text = "ml today · target ${state.preferences.waterTargetMl} ml",
-                            style = DaybookTheme.typography.monoSmall,
-                            color = DaybookTheme.colors.inkSecondary,
+                    IconButton(
+                        onClick = { viewModel.shiftDate(1) },
+                        enabled = !isToday,
+                        modifier = Modifier.size(36.dp),
+                    ) {
+                        Icon(
+                            Icons.Outlined.ChevronRight,
+                            contentDescription = "Next day",
+                            tint = if (isToday) DaybookTheme.colors.inkMuted.copy(alpha = 0.4f) else DaybookTheme.colors.inkPrimary,
+                            modifier = Modifier.size(18.dp),
                         )
                     }
-                    Text(
-                        text = String.format(Locale.US, "%.2f%%", state.selectedDayWaterExactPct),
-                        style = DaybookTheme.typography.kpiValue,
-                        color = if (isWaterDone) DaybookTheme.colors.accentSage else DaybookTheme.colors.accentSlate,
-                    )
                 }
-                Spacer(modifier = Modifier.height(10.dp))
-                DaybookHairlineProgressBar(
-                    progress = (state.selectedDayWaterExactPct / 100.0).toFloat(),
-                    fillColor = if (isWaterDone) DaybookTheme.colors.accentSage else DaybookTheme.colors.accentSlate,
-                    height = 6.dp,
+
+                if (showHabits) {
+                    val canUse = state.streaks.availableFreezes > 0 && !log.freezeUsed
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(DaybookTheme.colors.accentSlate.copy(alpha = if (canUse) 0.14f else 0.08f))
+                            .border(
+                                1.dp,
+                                DaybookTheme.colors.accentSlate.copy(alpha = if (canUse) 0.45f else 0.2f),
+                                RoundedCornerShape(999.dp),
+                            )
+                            .clickable(enabled = canUse) { showFreezeConfirm = true }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Outlined.AcUnit,
+                            contentDescription = null,
+                            tint = DaybookTheme.colors.accentSlate,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Text(
+                            text = if (log.freezeUsed) "Frozen" else "${state.streaks.availableFreezes} freeze",
+                            style = DaybookTheme.typography.monoSmall,
+                            color = DaybookTheme.colors.accentSlate,
+                        )
+                    }
+                }
+            }
+            state.statusMessage?.let { msg ->
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = msg,
+                    style = DaybookTheme.typography.monoSmall,
+                    color = DaybookTheme.colors.accentSlate,
                 )
-                Spacer(modifier = Modifier.height(14.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(250, 500, 750).forEach { ml ->
-                        DaybookSecondaryButton(
-                            text = "+$ml ml",
-                            onClick = { viewModel.addWater(ml) },
+            }
+        }
+
+        // Daily Habits (2x2 clean tactile cards — zero repetitive "Mark complete" text!)
+        if (showHabits) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        HabitTile(
+                            icon = Icons.Outlined.WbSunny,
+                            title = "Wake-up",
+                            subtitle = "By ${state.preferences.wakeTarget}",
+                            streak = state.streaks.wakeDays,
+                            completed = log.wakeCompleted,
+                            accent = DaybookTheme.colors.accentOchre,
+                            onToggle = viewModel::toggleWake,
+                            modifier = Modifier.weight(1f),
+                        )
+                        HabitTile(
+                            icon = Icons.Outlined.DirectionsRun,
+                            title = "Exercise",
+                            subtitle = if (log.workoutMinutes > 0) "${log.workoutMinutes} min" else "Daily move",
+                            streak = state.streaks.exerciseDays,
+                            completed = log.exerciseCompleted,
+                            accent = DaybookTheme.colors.accentSage,
+                            onToggle = viewModel::toggleExercise,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        HabitTile(
+                            icon = Icons.Outlined.Bedtime,
+                            title = "Brushing",
+                            subtitle = "By ${state.preferences.bedtimeTarget}",
+                            streak = state.streaks.brushingDays,
+                            completed = log.brushingCompleted,
+                            accent = DaybookTheme.colors.accentSignal,
+                            onToggle = viewModel::toggleBrushing,
+                            modifier = Modifier.weight(1f),
+                        )
+                        HabitTile(
+                            icon = Icons.Outlined.WaterDrop,
+                            title = "Water",
+                            subtitle = "${state.selectedDayWaterMl} / ${state.preferences.waterTargetMl} ml",
+                            streak = null,
+                            completed = isWaterDone,
+                            accent = DaybookTheme.colors.accentSlate,
+                            onToggle = viewModel::toggleWaterManual,
                             modifier = Modifier.weight(1f),
                         )
                     }
                 }
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    DaybookTextField(
-                        value = customWater,
-                        onValueChange = { v -> customWater = v.filter { it.isDigit() } },
-                        placeholder = "Custom amount in ml",
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        textStyle = DaybookTheme.typography.monoBody,
-                        modifier = Modifier.weight(1f),
-                    )
-                    DaybookPrimaryButton(
-                        text = "Add",
-                        enabled = (customWater.toIntOrNull() ?: 0) > 0,
-                        onClick = {
-                            customWater.toIntOrNull()?.let { viewModel.addWater(it) }
-                            customWater = ""
-                        },
-                    )
-                }
-                if (state.selectedDayWaterEntries.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    HairlineDivider()
-                    Spacer(modifier = Modifier.height(8.dp))
-                    MicroLabel("Logged entries (${state.selectedDayWaterEntries.size})")
-                    state.selectedDayWaterEntries.take(6).forEach { entry ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
+            }
+        }
+
+        // Hydration Card (clean rounded %, pill progress bar, collapsible custom input & entries)
+        if (showHydration) {
+            item {
+                val pctInt = state.selectedDayWaterExactPct.roundToInt()
+                val waterAccent = if (isWaterDone) DaybookTheme.colors.accentSage else DaybookTheme.colors.accentSlate
+
+                HairlineCard {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            MicroLabel("Water today")
                             Text(
-                                text = "+${entry.amountMl} ml",
-                                style = DaybookTheme.typography.monoSmall,
+                                text = "${state.selectedDayWaterMl} ml",
+                                style = DaybookTheme.typography.kpiHero,
                                 color = DaybookTheme.colors.inkPrimary,
                             )
-                            IconButton(onClick = { viewModel.deleteWaterEntry(entry.id) }) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Delete,
-                                    contentDescription = "Undo ${entry.amountMl} ml entry",
-                                    tint = DaybookTheme.colors.inkMuted,
-                                    modifier = Modifier.size(18.dp),
+                            Text(
+                                text = "Goal ${state.preferences.waterTargetMl} ml",
+                                style = DaybookTheme.typography.bodySmall,
+                                color = DaybookTheme.colors.inkSecondary,
+                            )
+                        }
+                        DaybookStatusBadge(text = "$pctInt%", accentColor = waterAccent)
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    DaybookHairlineProgressBar(
+                        progress = (state.selectedDayWaterExactPct / 100.0).toFloat(),
+                        fillColor = waterAccent,
+                        height = 8.dp,
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(250, 500, 750).forEach { ml ->
+                            DaybookSecondaryButton(
+                                text = "+$ml ml",
+                                onClick = { viewModel.addWater(ml) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showCustomWater = !showCustomWater }
+                            .padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = if (state.selectedDayWaterEntries.isNotEmpty()) {
+                                "Custom amount & log (${state.selectedDayWaterEntries.size})"
+                            } else {
+                                "Custom amount"
+                            },
+                            style = DaybookTheme.typography.monoSmall,
+                            color = DaybookTheme.colors.inkSecondary,
+                        )
+                        Icon(
+                            imageVector = if (showCustomWater) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                            contentDescription = null,
+                            tint = DaybookTheme.colors.inkMuted,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+
+                    AnimatedVisibility(visible = showCustomWater) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                DaybookTextField(
+                                    value = customWater,
+                                    onValueChange = { v -> customWater = v.filter { it.isDigit() } },
+                                    placeholder = "Amount in ml",
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    textStyle = DaybookTheme.typography.monoBody,
+                                    modifier = Modifier.weight(1f),
                                 )
+                                DaybookPrimaryButton(
+                                    text = "Add",
+                                    enabled = (customWater.toIntOrNull() ?: 0) > 0,
+                                    onClick = {
+                                        customWater.toIntOrNull()?.let { viewModel.addWater(it) }
+                                        customWater = ""
+                                    },
+                                )
+                            }
+                            if (state.selectedDayWaterEntries.isNotEmpty()) {
+                                HairlineDivider()
+                                state.selectedDayWaterEntries.take(6).forEach { entry ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = "+${entry.amountMl} ml",
+                                            style = DaybookTheme.typography.monoSmall,
+                                            color = DaybookTheme.colors.inkPrimary,
+                                        )
+                                        IconButton(
+                                            onClick = { viewModel.deleteWaterEntry(entry.id) },
+                                            modifier = Modifier.size(34.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Delete,
+                                                contentDescription = "Remove ${entry.amountMl} ml",
+                                                tint = DaybookTheme.colors.inkMuted,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -295,21 +406,72 @@ fun HealthHabitsScreen(
             }
         }
 
-        // Hydration Trend (14-DAY HISTORY)
-        item {
-            HairlineCard {
-                MicroLabel("14-day history")
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "Hydration trend",
-                    style = DaybookTheme.typography.sectionTitle,
-                    color = DaybookTheme.colors.inkPrimary,
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                val hasWaterHistory = state.waterHistory14.any { it.totalMl > 0 }
-                if (!hasWaterHistory) {
-                    DaybookEmptyState(message = "Add water entries to build your history.")
-                } else {
+        // Session Logger (Workouts & Study)
+        if (showWorkouts) {
+            item {
+                HairlineCard {
+                    EditorialSectionHeader(title = "Log time")
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    MicroLabel("Study minutes")
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        DaybookTextField(
+                            value = studyInput,
+                            onValueChange = { v -> studyInput = v.filter { it.isDigit() } },
+                            placeholder = "0",
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            textStyle = DaybookTheme.typography.monoBody,
+                            modifier = Modifier.weight(1f),
+                        )
+                        DaybookPrimaryButton(
+                            text = "Save",
+                            onClick = { viewModel.setStudyMinutes(studyInput.toIntOrNull() ?: 0) },
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(15, 30, 60).forEach { m ->
+                            DaybookChip(label = "+${m}m", selected = false, onClick = { viewModel.addStudyMinutes(m) })
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+                    HairlineDivider()
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    MicroLabel("Workout minutes")
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        DaybookTextField(
+                            value = workoutInput,
+                            onValueChange = { v -> workoutInput = v.filter { it.isDigit() } },
+                            placeholder = "0",
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            textStyle = DaybookTheme.typography.monoBody,
+                            modifier = Modifier.weight(1f),
+                        )
+                        DaybookPrimaryButton(
+                            text = "Save",
+                            onClick = { viewModel.setWorkoutMinutes(workoutInput.toIntOrNull() ?: 0) },
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(15, 30, 60).forEach { m ->
+                            DaybookChip(label = "+${m}m", selected = false, onClick = { viewModel.addWorkoutMinutes(m) })
+                        }
+                    }
+                }
+            }
+        }
+
+        // Trends: 14-day hydration chart (only if data exists or Hydration enabled)
+        if (showHydration && state.waterHistory14.any { it.totalMl > 0 }) {
+            item {
+                HairlineCard {
+                    EditorialSectionHeader(microLabel = "Last 14 days", title = "Hydration trend")
+                    Spacer(modifier = Modifier.height(12.dp))
                     HydrationBarChart(
                         points = state.waterHistory14.map {
                             BarChartPoint(
@@ -324,215 +486,186 @@ fun HealthHabitsScreen(
             }
         }
 
-        // Habit Heatmap (35-DAY CONSISTENCY)
-        item {
-            HairlineCard {
-                MicroLabel("35-day consistency")
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "Wake · exercise · brushing",
-                    style = DaybookTheme.typography.sectionTitle,
-                    color = DaybookTheme.colors.inkPrimary,
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                HabitHeatmapGrid(
-                    cells = state.heatmap35.map {
-                        HeatmapCellUi(it.date, it.completedCount, it.freezeUsed)
-                    },
-                    selectedDate = state.selectedDate,
-                    onSelectDate = viewModel::selectDate,
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                val inspected = state.heatmap35.firstOrNull { it.date == state.selectedDate }
-                if (inspected != null) {
-                    Text(
-                        text = buildString {
-                            append("${inspected.date}: ")
-                            append("Wake ${if (inspected.wakeCompleted) "✓" else "·"}  ")
-                            append("Exercise ${if (inspected.exerciseCompleted) "✓" else "·"}  ")
-                            append("Brushing ${if (inspected.brushingCompleted) "✓" else "·"}")
-                            if (inspected.freezeUsed) append("  [Freeze]")
-                        },
-                        style = DaybookTheme.typography.monoSmall,
-                        color = DaybookTheme.colors.inkSecondary,
-                    )
-                }
-            }
-        }
-
-        // Activity Logger (STUDY & WORKOUT)
-        item {
-            HairlineCard {
-                MicroLabel("Study & workout")
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "Activity logger",
-                    style = DaybookTheme.typography.sectionTitle,
-                    color = DaybookTheme.colors.inkPrimary,
-                )
-                Spacer(modifier = Modifier.height(14.dp))
-
-                MicroLabel("Study minutes")
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    DaybookTextField(
-                        value = studyInput,
-                        onValueChange = { v -> studyInput = v.filter { it.isDigit() } },
-                        placeholder = "0",
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        textStyle = DaybookTheme.typography.monoBody,
-                        modifier = Modifier.weight(1f),
-                    )
-                    DaybookPrimaryButton(
-                        text = "Save",
-                        onClick = { viewModel.setStudyMinutes(studyInput.toIntOrNull() ?: 0) },
-                    )
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(15, 30, 60).forEach { m ->
-                        DaybookChip(label = "+${m}m", selected = false, onClick = { viewModel.addStudyMinutes(m) })
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-                HairlineDivider()
-                Spacer(modifier = Modifier.height(16.dp))
-
-                MicroLabel("Workout minutes")
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    DaybookTextField(
-                        value = workoutInput,
-                        onValueChange = { v -> workoutInput = v.filter { it.isDigit() } },
-                        placeholder = "0",
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        textStyle = DaybookTheme.typography.monoBody,
-                        modifier = Modifier.weight(1f),
-                    )
-                    DaybookPrimaryButton(
-                        text = "Save",
-                        onClick = { viewModel.setWorkoutMinutes(workoutInput.toIntOrNull() ?: 0) },
-                    )
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(15, 30, 60).forEach { m ->
-                        DaybookChip(label = "+${m}m", selected = false, onClick = { viewModel.addWorkoutMinutes(m) })
-                    }
-                }
-            }
-        }
-
-        // Streaks (CONSISTENCY)
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                EditorialSectionHeader(microLabel = "Consistency", title = "Streaks")
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    StreakTile(label = "Wake streak", days = state.streaks.wakeDays, modifier = Modifier.weight(1f))
-                    StreakTile(label = "Exercise streak", days = state.streaks.exerciseDays, modifier = Modifier.weight(1f))
-                    StreakTile(label = "Brushing streak", days = state.streaks.brushingDays, modifier = Modifier.weight(1f))
-                }
-            }
-        }
-
-        // History (RECORDED DAYS)
-        item {
-            EditorialSectionHeader(microLabel = "Recorded days", title = "History")
-        }
-        if (state.allLogs.isEmpty()) {
+        // 35-day habit consistency heatmap
+        if (showHabits) {
             item {
-                DaybookEmptyState(message = "No historical records yet.")
-            }
-        } else {
-            items(state.allLogs, key = { it.date }) { record ->
-                HairlineCard(
-                    onClick = { viewModel.selectDate(record.date) },
-                    borderColor = if (record.date == state.selectedDate) DaybookTheme.colors.accentSignal else DaybookTheme.colors.borderHairline,
-                ) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(text = record.date, style = DaybookTheme.typography.monoSmall, color = DaybookTheme.colors.inkPrimary)
-                            Text(
-                                text = "Study ${record.studyMinutes}m · Workout ${record.workoutMinutes}m",
-                                style = DaybookTheme.typography.bodySmall,
-                                color = DaybookTheme.colors.inkSecondary,
-                            )
-                        }
-                        val bits = buildString {
-                            if (record.wakeCompleted) append("W ")
-                            if (record.exerciseCompleted) append("E ")
-                            if (record.brushingCompleted) append("B ")
-                            if (record.freezeUsed) append("FREEZE")
-                        }.ifBlank { "—" }
-                        MicroLabel(text = bits.trim(), color = DaybookTheme.colors.accentSage)
+                HairlineCard {
+                    EditorialSectionHeader(microLabel = "Last 35 days", title = "Consistency")
+                    Spacer(modifier = Modifier.height(12.dp))
+                    HabitHeatmapGrid(
+                        cells = state.heatmap35.map {
+                            HeatmapCellUi(it.date, it.completedCount, it.freezeUsed)
+                        },
+                        selectedDate = state.selectedDate,
+                        onSelectDate = viewModel::selectDate,
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    val inspected = state.heatmap35.firstOrNull { it.date == state.selectedDate }
+                    if (inspected != null) {
+                        Text(
+                            text = buildString {
+                                append("${DateUtils.formatShortMonthDay(DateUtils.parseDate(inspected.date))}: ")
+                                append("Wake ${if (inspected.wakeCompleted) "✓" else "·"}  ")
+                                append("Exercise ${if (inspected.exerciseCompleted) "✓" else "·"}  ")
+                                append("Brushing ${if (inspected.brushingCompleted) "✓" else "·"}")
+                                if (inspected.freezeUsed) append("  · Frozen")
+                            },
+                            style = DaybookTheme.typography.monoSmall,
+                            color = DaybookTheme.colors.inkSecondary,
+                        )
                     }
                 }
             }
         }
 
-        item { Spacer(modifier = Modifier.height(24.dp)) }
+        // Collapsible History Log
+        if (state.allLogs.isNotEmpty()) {
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showHistory = !showHistory }
+                        .padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Past days (${state.allLogs.size})",
+                        style = DaybookTheme.typography.sectionTitle,
+                        color = DaybookTheme.colors.inkPrimary,
+                    )
+                    Icon(
+                        imageVector = if (showHistory) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                        contentDescription = null,
+                        tint = DaybookTheme.colors.inkSecondary,
+                    )
+                }
+            }
+            if (showHistory) {
+                items(state.allLogs.take(30), key = { it.date }) { record ->
+                    HairlineCard(
+                        onClick = { viewModel.selectDate(record.date) },
+                        borderColor = if (record.date == state.selectedDate) DaybookTheme.colors.accentSignal else DaybookTheme.colors.borderHairline,
+                        contentPadding = PaddingValues(14.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(text = record.date, style = DaybookTheme.typography.bodyMedium, color = DaybookTheme.colors.inkPrimary)
+                                Text(
+                                    text = "Study ${record.studyMinutes}m · Workout ${record.workoutMinutes}m",
+                                    style = DaybookTheme.typography.bodySmall,
+                                    color = DaybookTheme.colors.inkSecondary,
+                                )
+                            }
+                            val bits = buildString {
+                                if (record.wakeCompleted) append("W ")
+                                if (record.exerciseCompleted) append("E ")
+                                if (record.brushingCompleted) append("B ")
+                                if (record.freezeUsed) append("Freeze")
+                            }.ifBlank { "—" }
+                            MicroLabel(text = bits.trim(), color = DaybookTheme.colors.accentSage)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun HabitCard(
+private fun HabitTile(
+    icon: ImageVector,
     title: String,
     subtitle: String,
+    streak: Int?,
     completed: Boolean,
+    accent: Color,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    HairlineCard(
-        modifier = modifier,
-        onClick = onToggle,
-        borderColor = if (completed) DaybookTheme.colors.accentSage else DaybookTheme.colors.borderHairline,
-        contentPadding = PaddingValues(12.dp),
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(if (completed) accent.copy(alpha = 0.12f) else DaybookTheme.colors.bgSurface1)
+            .border(
+                width = if (completed) 1.5.dp else 1.dp,
+                color = if (completed) accent.copy(alpha = 0.65f) else DaybookTheme.colors.borderHairline,
+                shape = RoundedCornerShape(20.dp),
+            )
+            .clickable(onClick = onToggle)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(text = title, style = DaybookTheme.typography.cardTitle, color = DaybookTheme.colors.inkPrimary)
-                Text(text = subtitle, style = DaybookTheme.typography.monoSmall, color = DaybookTheme.colors.inkSecondary)
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(accent.copy(alpha = if (completed) 0.22f else 0.13f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+            }
+
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(if (completed) accent else Color.Transparent)
+                    .border(
+                        width = 1.5.dp,
+                        color = if (completed) accent else DaybookTheme.colors.inkMuted.copy(alpha = 0.55f),
+                        shape = CircleShape,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (completed) {
+                    Icon(
+                        Icons.Outlined.Check,
+                        contentDescription = "Done",
+                        tint = DaybookTheme.colors.inkOnAccent,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
             }
         }
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            DaybookCheckBox(
-                checked = completed,
-                onCheckedChange = { onToggle() },
-                contentDescription = "Mark $title complete",
-            )
-            Text(
-                text = if (completed) "Completed" else "Mark complete",
-                style = DaybookTheme.typography.monoSmall,
-                color = if (completed) DaybookTheme.colors.accentSage else DaybookTheme.colors.inkMuted,
-            )
-        }
-    }
-}
 
-@Composable
-private fun StreakTile(
-    label: String,
-    days: Int,
-    modifier: Modifier = Modifier,
-) {
-    HairlineCard(modifier = modifier, contentPadding = PaddingValues(12.dp)) {
-        MicroLabel(label)
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = "$days",
-            style = DaybookTheme.typography.kpiValue,
-            color = DaybookTheme.colors.accentSage,
-        )
-        Text(
-            text = if (days == 1) "day" else "days",
-            style = DaybookTheme.typography.monoSmall,
-            color = DaybookTheme.colors.inkSecondary,
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = title,
+                style = DaybookTheme.typography.cardTitle,
+                color = DaybookTheme.colors.inkPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = subtitle,
+                    style = DaybookTheme.typography.bodySmall,
+                    color = DaybookTheme.colors.inkSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (streak != null && streak > 0) {
+                    Text(
+                        text = "${streak}d",
+                        style = DaybookTheme.typography.monoSmall,
+                        color = accent,
+                    )
+                }
+            }
+        }
     }
 }

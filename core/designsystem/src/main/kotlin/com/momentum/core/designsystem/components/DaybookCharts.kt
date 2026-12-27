@@ -48,8 +48,8 @@ fun CompletionRingChart(
     progressPercent: Double?,
     modifier: Modifier = Modifier,
     size: Dp = 96.dp,
-    strokeWidth: Dp = 6.dp,
-    trackColor: Color = DaybookTheme.colors.borderHairline,
+    strokeWidth: Dp = 8.dp,
+    trackColor: Color = DaybookTheme.colors.bgSurface2,
     fillColor: Color = DaybookTheme.colors.accentSage,
 ) {
     val pct = ((progressPercent ?: 0.0) / 100.0).coerceIn(0.0, 1.0).toFloat()
@@ -67,7 +67,7 @@ fun CompletionRingChart(
                 useCenter = false,
                 topLeft = Offset(inset, inset),
                 size = arcSize,
-                style = Stroke(width = strokePx, cap = StrokeCap.Butt),
+                style = Stroke(width = strokePx, cap = StrokeCap.Round),
             )
             if (pct > 0f) {
                 drawArc(
@@ -77,7 +77,7 @@ fun CompletionRingChart(
                     useCenter = false,
                     topLeft = Offset(inset, inset),
                     size = arcSize,
-                    style = Stroke(width = strokePx, cap = StrokeCap.Butt),
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round),
                 )
             }
         }

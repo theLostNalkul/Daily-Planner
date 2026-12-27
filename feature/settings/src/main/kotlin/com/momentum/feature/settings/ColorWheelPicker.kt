@@ -48,12 +48,12 @@ import kotlin.math.hypot
 import kotlin.math.sin
 
 private val accentPresets = listOf(
-    "#E85D38" to "Ember",
-    "#BF3B1B" to "Vermilion",
-    "#D4A34A" to "Brass",
-    "#5DA57D" to "Sage",
-    "#6EA3C9" to "Slate",
-    "#C86B85" to "Rose",
+    "#2563EB" to "Cobalt",
+    "#0D9488" to "Teal",
+    "#16A34A" to "Emerald",
+    "#7C3AED" to "Violet",
+    "#E11D48" to "Rose",
+    "#D97706" to "Amber",
 )
 
 @Composable
@@ -66,8 +66,8 @@ fun AccentColorPicker(
         runCatching {
             val cleaned = currentHex?.trim()?.removePrefix("#")
             if (cleaned != null && cleaned.length == 6) AndroidColor.parseColor("#$cleaned")
-            else AndroidColor.parseColor("#E85D38")
-        }.getOrElse { AndroidColor.parseColor("#E85D38") }
+            else AndroidColor.parseColor("#2563EB")
+        }.getOrElse { AndroidColor.parseColor("#2563EB") }
     }
     val initialHsv = remember(initialColor) {
         FloatArray(3).also { AndroidColor.colorToHSV(initialColor, it) }
@@ -204,7 +204,7 @@ fun AccentColorPicker(
                         }
                     }
                 },
-                placeholder = "#E85D38",
+                placeholder = "#2563EB",
                 textStyle = DaybookTheme.typography.monoBody,
                 modifier = Modifier.weight(1f),
             )

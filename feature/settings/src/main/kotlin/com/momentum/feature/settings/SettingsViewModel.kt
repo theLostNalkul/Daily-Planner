@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.momentum.core.data.repository.MomentumRepository
+import com.momentum.core.model.FocusModule
 import com.momentum.core.model.MomentumPreferences
 import com.momentum.core.model.ThemeMode
 import com.momentum.core.notifications.ReminderScheduler
@@ -66,6 +67,20 @@ class SettingsViewModel @Inject constructor(
     fun setAutoApplyStreakFreeze(enabled: Boolean) {
         viewModelScope.launch {
             repository.updatePreferences { it.copy(autoApplyStreakFreeze = enabled) }
+        }
+    }
+
+    fun toggleModule(module: FocusModule) {
+        viewModelScope.launch {
+            repository.updatePreferences { prefs ->
+                val current = prefs.enabledModules
+                val next = if (module in current) {
+                    if (current.size > 1) current - module else current
+                } else {
+                    current + module
+                }
+                prefs.copy(enabledModules = next)
+            }
         }
     }
 

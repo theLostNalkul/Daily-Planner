@@ -51,10 +51,20 @@ enum class FreezeEventType {
 
 @Serializable
 enum class ThemeMode(val label: String) {
-    SYSTEM("Follow System"),
-    LIGHT("Daybook Light"),
-    DARK("Graphite Dark"),
-    DARK_NIGHT("Dark Night"),
+    SYSTEM("System"),
+    LIGHT("Light"),
+    DARK("Dark"),
+    DARK_NIGHT("OLED Black"),
+}
+
+@Serializable
+enum class FocusModule(val label: String, val subtitle: String) {
+    TASKS("Daily Tasks", "To-dos, priorities & routines"),
+    HABITS("Habits & Streaks", "Wake-up, exercise & brushing"),
+    HYDRATION("Hydration", "Water goals & quick logging"),
+    WORKOUTS("Workouts & Study", "Session timer & time tracking"),
+    ACADEMICS("Academics", "Subjects, syllabus & grades"),
+    CALENDAR("Calendar & Events", "Schedule & upcoming plans"),
 }
 
 @Serializable

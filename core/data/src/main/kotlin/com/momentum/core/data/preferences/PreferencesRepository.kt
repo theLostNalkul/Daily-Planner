@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.momentum.core.model.FocusModule
 import com.momentum.core.model.MomentumPreferences
 import com.momentum.core.model.ThemeMode
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -28,6 +29,8 @@ class PreferencesRepository @Inject constructor(
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val CUSTOM_ACCENT_HEX = stringPreferencesKey("custom_accent_hex")
         val AUTO_APPLY_FREEZE = booleanPreferencesKey("auto_apply_streak_freeze")
+        val HAS_ONBOARDING = booleanPreferencesKey("has_completed_onboarding")
+        val ENABLED_MODULES = stringPreferencesKey("enabled_modules")
         val HAS_WALKTHROUGH = booleanPreferencesKey("has_completed_walkthrough")
         val CUSTOM_ICON_URI = stringPreferencesKey("custom_icon_preview_uri")
         val REMINDERS_ENABLED = booleanPreferencesKey("reminders_enabled")
@@ -49,6 +52,8 @@ class PreferencesRepository @Inject constructor(
                 ?: ThemeMode.SYSTEM,
             customAccentHex = p[Keys.CUSTOM_ACCENT_HEX],
             autoApplyStreakFreeze = p[Keys.AUTO_APPLY_FREEZE] ?: true,
+            hasCompletedOnboarding = p[Keys.HAS_ONBOARDING] ?: false,
+            enabledModules = decodeModules(p[Keys.ENABLED_MODULES]),
             hasCompletedWalkthrough = p[Keys.HAS_WALKTHROUGH] ?: false,
             customIconPreviewUri = p[Keys.CUSTOM_ICON_URI],
             remindersEnabled = p[Keys.REMINDERS_ENABLED] ?: false,
@@ -74,6 +79,8 @@ class PreferencesRepository @Inject constructor(
                     ?: ThemeMode.SYSTEM,
                 customAccentHex = p[Keys.CUSTOM_ACCENT_HEX],
                 autoApplyStreakFreeze = p[Keys.AUTO_APPLY_FREEZE] ?: true,
+                hasCompletedOnboarding = p[Keys.HAS_ONBOARDING] ?: false,
+                enabledModules = decodeModules(p[Keys.ENABLED_MODULES]),
                 hasCompletedWalkthrough = p[Keys.HAS_WALKTHROUGH] ?: false,
                 customIconPreviewUri = p[Keys.CUSTOM_ICON_URI],
                 remindersEnabled = p[Keys.REMINDERS_ENABLED] ?: false,
@@ -96,6 +103,8 @@ class PreferencesRepository @Inject constructor(
                 p.remove(Keys.CUSTOM_ACCENT_HEX)
             }
             p[Keys.AUTO_APPLY_FREEZE] = next.autoApplyStreakFreeze
+            p[Keys.HAS_ONBOARDING] = next.hasCompletedOnboarding
+            p[Keys.ENABLED_MODULES] = encodeModules(next.enabledModules)
             p[Keys.HAS_WALKTHROUGH] = next.hasCompletedWalkthrough
             if (next.customIconPreviewUri != null) {
                 p[Keys.CUSTOM_ICON_URI] = next.customIconPreviewUri!!
@@ -119,5 +128,18 @@ class PreferencesRepository @Inject constructor(
 
     suspend fun replaceAll(prefs: MomentumPreferences) {
         update { prefs }
+    }
+
+    private fun decodeModules(raw: String?): Set<FocusModule> {
+        if (raw.isNullOrBlank()) return FocusModule.entries.toSet()
+        val parsed = raw.split(",")
+            .mapNotNull { token -> runCatching { FocusModule.valueOf(token.trim()) }.getOrNull() }
+            .toSet()
+        return parsed.ifEmpty { FocusModule.entries.toSet() }
+    }
+
+    private fun encodeModules(modules: Set<FocusModule>): String {
+        val safe = modules.ifEmpty { FocusModule.entries.toSet() }
+        return safe.joinToString(",") { it.name }
     }
 }

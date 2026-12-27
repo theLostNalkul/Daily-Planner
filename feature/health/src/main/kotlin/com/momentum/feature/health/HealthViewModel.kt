@@ -92,6 +92,15 @@ class HealthViewModel @Inject constructor(
         statusMessage.value = null
     }
 
+    fun shiftDate(days: Long) {
+        val current = DateUtils.parseDate(selectedDate.value)
+        val next = current.plusDays(days)
+        if (!next.isAfter(LocalDate.now())) {
+            selectedDate.value = DateUtils.formatIso(next)
+            statusMessage.value = null
+        }
+    }
+
     fun clearMessage() { statusMessage.value = null }
 
     fun toggleWake() {

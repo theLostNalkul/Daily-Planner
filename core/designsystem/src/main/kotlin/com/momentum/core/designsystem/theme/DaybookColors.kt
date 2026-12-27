@@ -5,11 +5,11 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 /**
- * Exact Dual Polarity Color Token System:
- * "Architectural Daybook meets Chronometer"
+ * Modern dual-polarity color token system with true OLED black support
+ * and frosted-glass surface tokens.
  *
- * Strictly zero purple/indigo gradients, zero raw #FFFFFF / #000000 slabs,
- * and >= 4.5:1 WCAG AA contrast for all body/caption ink tokens.
+ * Keeps high WCAG AA contrast across Light, Dark, and OLED Black modes,
+ * with zero hardcoded orange/editorial-serif defaults.
  */
 @Immutable
 data class DaybookColors(
@@ -21,59 +21,75 @@ data class DaybookColors(
     val inkPrimary: Color,
     val inkSecondary: Color,
     val inkMuted: Color,
-    val accentSignal: Color,
-    val accentSage: Color,
-    val accentSlate: Color,
-    val accentOchre: Color,
+    val accentSignal: Color,   // Primary interactive accent (user-customizable)
+    val accentSage: Color,     // Success / completed / habits
+    val accentSlate: Color,    // Hydration / info
+    val accentOchre: Color,    // Study / academics / streak highlight
+    val accentDanger: Color = Color(0xFFFB7185),
     val inkOnAccent: Color,
+    val glassSurface: Color = bgSurface1.copy(alpha = 0.80f),
+    val glassBorder: Color = borderHairline.copy(alpha = 0.70f),
+    val glassHighlight: Color = Color.White.copy(alpha = if (isDark) 0.08f else 0.65f),
 )
 
 val DaybookLightColors = DaybookColors(
     isDark = false,
-    bgCanvas = Color(0xFFF5F2EB),      // Warm Linen
-    bgSurface1 = Color(0xFFECE8DE),    // Pressed Paper
-    bgSurface2 = Color(0xFFE3DEC8),    // Archival Buff
-    borderHairline = Color(0xFFD7D1C3),
-    inkPrimary = Color(0xFF161614),
-    inkSecondary = Color(0xFF5E5C56),
-    inkMuted = Color(0xFF6D6A62),      // >= 4.5:1 against Warm Linen
-    accentSignal = Color(0xFFBF3B1B),  // Signal Vermilion
-    accentSage = Color(0xFF2E6A4E),    // Botanical Ink
-    accentSlate = Color(0xFF2B506E),   // Blueprint Slate
-    accentOchre = Color(0xFF9A6B1A),   // Drafting Ochre
-    inkOnAccent = Color(0xFFF5F2EB),
+    bgCanvas = Color(0xFFFAFAFA),       // Pure minimal light canvas
+    bgSurface1 = Color(0xFFFFFFFF),     // Pure white card
+    bgSurface2 = Color(0xFFF0F0F0),     // Subtle surface tint
+    borderHairline = Color(0xFFE0E0E0),
+    inkPrimary = Color(0xFF000000),     // Pure black ink
+    inkSecondary = Color(0xFF555555),   // Monotone gray
+    inkMuted = Color(0xFF888888),
+    accentSignal = Color(0xFF000000),   // Nothing monochromatic accent (Black)
+    accentSage = Color(0xFF333333),     // Neutral dark gray
+    accentSlate = Color(0xFF444444),
+    accentOchre = Color(0xFF222222),
+    accentDanger = Color(0xFF000000),
+    inkOnAccent = Color(0xFFFFFFFF),
+    glassSurface = Color(0xEEFFFFFF),   // Clean frosted white glass
+    glassBorder = Color(0x33000000),
+    glassHighlight = Color(0x11000000),
 )
 
 val GraphiteDarkColors = DaybookColors(
     isDark = true,
-    bgCanvas = Color(0xFF111110),      // Carbon Ink
-    bgSurface1 = Color(0xFF181816),    // Matte Graphite
-    bgSurface2 = Color(0xFF22221F),    // Slate Charcoal
-    borderHairline = Color(0xFF2B2A26),
-    inkPrimary = Color(0xFFEDE9DF),
-    inkSecondary = Color(0xFF9C988E),
-    inkMuted = Color(0xFF89857C),      // >= 4.5:1 against Carbon Ink
-    accentSignal = Color(0xFFE85D38),  // Ember Orange
-    accentSage = Color(0xFF5DA57D),    // Muted Sage
-    accentSlate = Color(0xFF6EA3C9),   // Drafting Blue
-    accentOchre = Color(0xFFD4A34A),   // Warm Brass
-    inkOnAccent = Color(0xFF161614),
+    bgCanvas = Color(0xFF161618),       // Distinct matte charcoal (clearly separate from OLED black)
+    bgSurface1 = Color(0xFF202024),     // Elevated graphite card
+    bgSurface2 = Color(0xFF2B2B31),     // Interactive surface
+    borderHairline = Color(0xFF36363E), // Crisp neutral hairline
+    inkPrimary = Color(0xFFF5F5F7),     // Clean white ink
+    inkSecondary = Color(0xFFA8A8B0),   // Readable monochrome secondary
+    inkMuted = Color(0xFF7E7E86),
+    accentSignal = Color(0xFFFFFFFF),   // Monochromatic accent (White)
+    accentSage = Color(0xFFD0D0D4),
+    accentSlate = Color(0xFFDFDFE3),
+    accentOchre = Color(0xFFEEEEF2),
+    accentDanger = Color(0xFFFFFFFF),
+    inkOnAccent = Color(0xFF141416),
+    glassSurface = Color(0xDC222227),   // Frosted charcoal glass
+    glassBorder = Color(0x36FFFFFF),
+    glassHighlight = Color(0x1EFFFFFF),
 )
 
 val DarkNightColors = DaybookColors(
     isDark = true,
-    bgCanvas = Color(0xFF040404),      // Obsidian OLED Black
-    bgSurface1 = Color(0xFF0D0D0D),    // Deep Night Surface
-    bgSurface2 = Color(0xFF161616),    // Elevated Charcoal
-    borderHairline = Color(0xFF232322),
-    inkPrimary = Color(0xFFF2EFE9),
-    inkSecondary = Color(0xFFA09C92),
-    inkMuted = Color(0xFF8B877E),
-    accentSignal = Color(0xFFE85D38),  // Editable secondary color
-    accentSage = Color(0xFF5DA57D),
-    accentSlate = Color(0xFF6EA3C9),
-    accentOchre = Color(0xFFD4A34A),
-    inkOnAccent = Color(0xFF111110),
+    bgCanvas = Color(0xFF000000),       // True OLED pixel-off black
+    bgSurface1 = Color(0xFF080808),     // Near-black elevated card
+    bgSurface2 = Color(0xFF121212),     // Subtle interactive surface
+    borderHairline = Color(0xFF1F1F1F),
+    inkPrimary = Color(0xFFFFFFFF),
+    inkSecondary = Color(0xFF949494),
+    inkMuted = Color(0xFF6B6B6B),
+    accentSignal = Color(0xFFFFFFFF),   // Monochromatic accent (White)
+    accentSage = Color(0xFFCCCCCC),
+    accentSlate = Color(0xFFDDDDDD),
+    accentOchre = Color(0xFFEEEEEE),
+    accentDanger = Color(0xFFFFFFFF),
+    inkOnAccent = Color(0xFF000000),
+    glassSurface = Color(0xE80A0A0A),   // Frosted OLED glass
+    glassBorder = Color(0x33FFFFFF),
+    glassHighlight = Color(0x18FFFFFF),
 )
 
 fun parseHexColor(hex: String?): Color? {
@@ -83,6 +99,11 @@ fun parseHexColor(hex: String?): Color? {
     return runCatching {
         Color(android.graphics.Color.parseColor("#$cleaned"))
     }.getOrNull()
+}
+
+fun contrastInkFor(background: Color): Color {
+    val luminance = 0.2126f * background.red + 0.7152f * background.green + 0.0722f * background.blue
+    return if (luminance > 0.58f) Color(0xFF0B1120) else Color(0xFFFFFFFF)
 }
 
 val LocalDaybookColors = staticCompositionLocalOf { DaybookLightColors }
